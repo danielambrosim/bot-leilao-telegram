@@ -22,7 +22,7 @@ import { createAuthPainel } from '../painel/auth';
   const pool = createPool(url);
   try {
     await migrate(pool);
-    await createAuthPainel(pool).criarOperador(slug, email, senha, papelArg);
+    await createAuthPainel(pool).criarOperador(slug, email, senha, papelArg, geradaAqui);
     console.log(`Operador ${email} (${papelArg}) pronto para o leiloeiro "${slug}".`);
     if (geradaAqui) {
       console.log(`Senha inicial: ${senha}`);

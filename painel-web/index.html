@@ -26,6 +26,25 @@
   </main>
 
   <!-- Aplicação -->
+  <!-- Troca obrigatória da senha temporária -->
+  <main id="tela-senha" class="login" hidden>
+    <form id="form-senha" class="login-card" autocomplete="on">
+      <div class="marca">
+        <div class="marca-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+        <div><strong>Crie sua senha</strong><span>Você entrou com uma senha temporária</span></div>
+      </div>
+      <label for="senha-atual">Senha temporária</label>
+      <input id="senha-atual" type="password" autocomplete="current-password" required maxlength="200">
+      <label for="senha-nova">Nova senha</label>
+      <input id="senha-nova" type="password" autocomplete="new-password" required minlength="12" maxlength="200">
+      <label for="senha-confirma">Repita a nova senha</label>
+      <input id="senha-confirma" type="password" autocomplete="new-password" required minlength="12" maxlength="200">
+      <p class="dica-senha">Mínimo de 12 caracteres, com letras e números.</p>
+      <p id="senha-erro" class="alerta erro" role="alert" hidden></p>
+      <button class="btn primario" type="submit">Salvar e entrar</button>
+    </form>
+  </main>
+
   <div id="tela-app" class="app" hidden>
     <nav class="menu" aria-label="Menu do painel">
       <div class="marca">

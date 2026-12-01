@@ -115,7 +115,10 @@ describe.skipIf(!url)('painel do leiloeiro (Postgres real)', () => {
 
   it(`bloqueia após ${MAX_FALHAS} senhas erradas, mesmo com a senha certa depois`, async () => {
     for (let i = 0; i < MAX_FALHAS; i++) await logar('dono@colodete.test', `errada-${i}-abcdef`);
-    expect((await logar()).r.status).toBe(429);
+    // Resposta igual à de senha errada (401): não revela que a conta existe nem que está bloqueada
+    const r = (await logar()).r;
+    expect(r.status).toBe(401);
+    expect(r.body).toEqual({ erro: 'invalido' });
     const { rows } = await pool.query(`SELECT count(*)::int AS n FROM auditoria WHERE acao = 'painel.login_falhou'`);
     expect(rows[0].n).toBe(MAX_FALHAS);
   });

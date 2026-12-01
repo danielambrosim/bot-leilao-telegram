@@ -5,3 +5,6 @@ audit
 .env
 *.csv
 tests
+.env.*
+data
+exports

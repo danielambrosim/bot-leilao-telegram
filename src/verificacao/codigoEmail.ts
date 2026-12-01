@@ -52,22 +52,28 @@ export function createCodigoEmailService(pool: Pool, segredo: string): CodigoEma
     },
 
     async verificar(chatId, codigo) {
-      const { rows } = await pool.query<{ email: string; codigo_hash: string; tentativas: number; expirado: boolean }>(
-        `SELECT email, codigo_hash, tentativas, expira_em < now() AS expirado
-           FROM codigos_email WHERE telegram_chat_id = $1`,
-        [chatId],
+      // Reserva a tentativa ANTES de comparar, num único UPDATE atômico:
+      // mensagens em paralelo não conseguem passar do limite.
+      const { rows } = await pool.query<{ email: string; codigo_hash: string; tentativas: number }>(
+        `UPDATE codigos_email SET tentativas = tentativas + 1
+          WHERE telegram_chat_id = $1 AND expira_em >= now() AND tentativas < $2
+          RETURNING email, codigo_hash, tentativas`,
+        [chatId, LIMITES.maxTentativas],
       );
       const reg = rows[0];
-      if (!reg || reg.expirado) return { ok: false, motivo: 'expirado' };
-      if (reg.tentativas >= LIMITES.maxTentativas) return { ok: false, motivo: 'bloqueado' };
+      if (!reg) {
+        const { rows: atual } = await pool.query<{ expirado: boolean }>(
+          'SELECT expira_em < now() AS expirado FROM codigos_email WHERE telegram_chat_id = $1',
+          [chatId],
+        );
+        return { ok: false, motivo: !atual[0] || atual[0].expirado ? 'expirado' : 'bloqueado' };
+      }
 
       const esperado = Buffer.from(reg.codigo_hash, 'hex');
       const recebido = Buffer.from(hash(chatId, codigo.trim()), 'hex');
       if (!timingSafeEqual(esperado, recebido)) {
-        const tentativas = reg.tentativas + 1;
-        await pool.query('UPDATE codigos_email SET tentativas = $2 WHERE telegram_chat_id = $1', [chatId, tentativas]);
-        if (tentativas >= LIMITES.maxTentativas) return { ok: false, motivo: 'bloqueado' };
-        return { ok: false, motivo: 'invalido', restantes: LIMITES.maxTentativas - tentativas };
+        if (reg.tentativas >= LIMITES.maxTentativas) return { ok: false, motivo: 'bloqueado' };
+        return { ok: false, motivo: 'invalido', restantes: LIMITES.maxTentativas - reg.tentativas };
       }
       await pool.query('DELETE FROM codigos_email WHERE telegram_chat_id = $1', [chatId]);
       return { ok: true, email: reg.email };

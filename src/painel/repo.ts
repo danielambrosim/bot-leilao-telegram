@@ -67,11 +67,12 @@ export function createPainelRepo(pool: Pool) {
            FROM habilitacoes h JOIN arrematantes a ON a.id = h.arrematante_id
           WHERE h.leiloeiro_id = $1
             AND ($2 = 'todos' OR h.status = $2)
-            AND ($3 = '' OR a.nome ILIKE '%' || $3 || '%' OR a.email ILIKE '%' || $3 || '%'
+            AND ($3 = '' OR a.nome ILIKE '%' || $4 || '%' ESCAPE '\\' OR a.email ILIKE '%' || $4 || '%' ESCAPE '\\'
                  OR (length(regexp_replace($3, '\\D', '', 'g')) >= 3 AND a.cpf LIKE '%' || regexp_replace($3, '\\D', '', 'g') || '%'))
           ORDER BY (h.status = 'pendente') DESC, h.consentido_em DESC
           LIMIT 200`,
-        [leiloeiroId, status, q],
+        // $4: busca com % _ \ escapados (o que a pessoa digita é texto literal, não curinga)
+        [leiloeiroId, status, q, q.replace(/[\\%_]/g, '\\$&')],
       );
       return rows;
     },

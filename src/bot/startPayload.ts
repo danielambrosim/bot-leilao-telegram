@@ -12,5 +12,5 @@ export function parseStartPayload(payload: string | undefined | null): string | 
 
 /** Escapa texto para parse_mode HTML do Telegram (evita injeção de formatação). */
 export function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
