@@ -101,7 +101,7 @@ function descreverAtividade(a) {
 }
 
 // ---------- Sessão ----------
-function mostrarLogin() { $('#tela-app').hidden = true; $('#tela-login').hidden = false; $('#login-email').focus(); }
+function mostrarLogin() { $('#tela-app').hidden = true; $('#tela-senha').hidden = true; $('#tela-login').hidden = false; $('#login-email').focus(); }
 
 $('#form-login').addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -112,8 +112,9 @@ $('#form-login').addEventListener('submit', async (ev) => {
     $('#login-senha').value = '';
     await iniciar();
   } catch (e) {
-    erro.textContent = e.codigo === 'bloqueado' ? 'Muitas tentativas. Acesso bloqueado por 15 minutos.'
-      : e.codigo === 'invalido' ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar. Tente novamente.';
+    erro.textContent = e.codigo === 'invalido'
+      ? 'E-mail ou senha incorretos. Após 5 tentativas erradas, o acesso fica bloqueado por 15 minutos.'
+      : e.status === 429 ? 'Muitas tentativas a partir desta rede. Aguarde alguns minutos.' : 'Não foi possível entrar. Tente novamente.';
     erro.hidden = false;
   }
 });
@@ -588,9 +589,37 @@ async function paginaConfigIntegracoes(alvo) {
 }
 
 // ---------- Início ----------
+$('#form-senha').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const erro = $('#senha-erro');
+  erro.hidden = true;
+  if ($('#senha-nova').value !== $('#senha-confirma').value) {
+    erro.textContent = 'As duas senhas novas não são iguais.';
+    erro.hidden = false;
+    return;
+  }
+  try {
+    await enviar('/senha', 'POST', { atual: $('#senha-atual').value, nova: $('#senha-nova').value });
+    ['#senha-atual', '#senha-nova', '#senha-confirma'].forEach((s) => ($(s).value = ''));
+    toast('Senha criada.');
+    await iniciar();
+  } catch (e) {
+    erro.textContent = e.message;
+    erro.hidden = false;
+  }
+});
+
 async function iniciar() {
   try {
     ({ operador } = await api('/me'));
+    if (operador.senha_temporaria) {
+      $('#tela-login').hidden = true;
+      $('#tela-app').hidden = true;
+      $('#tela-senha').hidden = false;
+      $('#senha-atual').focus();
+      return;
+    }
+    $('#tela-senha').hidden = true;
     $('#nome-leiloeiro').textContent = operador.leiloeiro_nome;
     $('#usuario-nome').textContent = operador.nome || operador.email;
     $('#usuario-detalhe').textContent = `${operador.papel === 'dono' ? 'Responsável' : 'Operador'} · ${operador.email}`;

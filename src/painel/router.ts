@@ -11,6 +11,7 @@ import { SESSAO_HORAS, type AuthPainel, type Operador } from './auth';
 import type { Decisao, PainelRepo } from './repo';
 import { ValidacaoError, type GestaoRepo } from './gestao';
 import { gerarQrSvg } from './qrcode';
+import { detectarMime } from '../util/arquivo';
 
 export const PAINEL_PATH = '/painel';
 const COOKIE = 'sbl_sessao';
@@ -95,7 +96,8 @@ export function createPainelRouter(deps: PainelDeps): Router {
       }
       const r1 = await deps.auth.login(email, senha, req.ip);
       if (!r1.ok) {
-        res.status(r1.motivo === 'bloqueado' ? 429 : 401).json({ erro: r1.motivo });
+        // Resposta igual para senha errada, conta inexistente ou bloqueada (não revela quais e-mails existem)
+        res.status(401).json({ erro: 'invalido' });
         return;
       }
       res.cookie(COOKIE, r1.token, {
@@ -115,9 +117,28 @@ export function createPainelRouter(deps: PainelDeps): Router {
       res.status(401).json({ erro: 'nao_autenticado' });
       return;
     }
+    // Senha temporária (convite, "Nova senha", CLI): só pode ver quem é, trocar a senha ou sair
+    if (op.senha_temporaria && !['/me', '/senha'].includes(req.path)) {
+      res.status(403).json({ erro: 'troca_senha_obrigatoria' });
+      return;
+    }
     req.operador = op;
     next();
   };
+
+  api.post('/senha', exigirLogin, async (req: ReqOp, res) => {
+    const { atual, nova } = req.body ?? {};
+    if (typeof atual !== 'string' || typeof nova !== 'string' || atual.length > 200 || nova.length > 200) {
+      res.status(400).json({ erro: 'dados_invalidos' });
+      return;
+    }
+    const r2 = await deps.auth.trocarSenha(req.operador!.id, atual, nova, lerCookie(req, COOKIE));
+    if (!r2.ok) {
+      res.status(400).json({ erro: 'validacao', mensagem: r2.erro });
+      return;
+    }
+    res.json({ ok: true });
+  });
 
   api.post('/logout', async (req, res) => {
     await deps.auth.logout(lerCookie(req, COOKIE));
@@ -163,8 +184,17 @@ export function createPainelRouter(deps: PainelDeps): Router {
     }
     const conteudo = await deps.docs.ler(doc.r2_key);
     await deps.auth.auditar(req.operador!.id, req.operador!.leiloeiro_id, 'painel.documento_aberto', { habilitacao: id, tipo });
-    res.setHeader('Content-Type', doc.mime);
-    res.setHeader('Content-Disposition', `inline; filename="${tipo}-${id}.${doc.mime === 'application/pdf' ? 'pdf' : 'jpg'}"`);
+    // Tipo REAL pela assinatura do arquivo (não pelo que foi gravado/informado pelo celular)
+    const mime = detectarMime(conteudo);
+    if (!mime) {
+      res.status(422).json({ erro: 'documento_invalido' });
+      return;
+    }
+    const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[mime];
+    res.setHeader('Content-Type', mime);
+    // PDF sai como download (não abre dentro do domínio do painel); imagem abre isolada por CSP sandbox
+    res.setHeader('Content-Disposition', `${mime === 'application/pdf' ? 'attachment' : 'inline'}; filename="${tipo}-${id}.${ext}"`);
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(conteudo);
   });

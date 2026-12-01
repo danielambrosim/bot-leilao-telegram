@@ -68,7 +68,7 @@ const STATUS: Record<StatusHabilitacao, string> = { pendente: 'Pendente', aprova
  * e escapa aspas/separador.
  */
 export function celula(valor: string): string {
-  let v = valor.replace(/\r?\n/g, ' ');
+  let v = valor.replace(/[\r\n]+/g, ' '); // inclui \r isolado (quebraria a linha no Excel)
   if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
   return /[;"']/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }

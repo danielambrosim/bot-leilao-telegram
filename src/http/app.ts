@@ -88,7 +88,7 @@ export function createApp({ pool, bot, webhookSecret, cronSecret, manutencao, pa
       res.status(status === 403 ? 404 : status).json({ error: 'not_found' });
       return;
     }
-    console.error('[http]', err);
+    console.error('[http]', err instanceof Error ? `${err.name}: ${err.message}` : 'erro desconhecido'); // sem objeto inteiro: pode conter dados pessoais
     res.status(500).json({ error: 'internal_error' });
   };
   app.use(onError);

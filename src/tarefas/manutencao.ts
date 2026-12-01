@@ -6,6 +6,7 @@ import { coletarImprensaLeiloes } from '../scraper/imprensaLeiloes';
 
 export interface ResultadoManutencao {
   sessoesRemovidas: number;
+  sessoesPainelRemovidas: number;
   codigosRemovidos: number;
   documentosExpurgados: number;
   coleta?: { inseridas: number; erros: number } | { falhou: string };
@@ -50,8 +51,14 @@ export async function executarManutencao(
 ): Promise<ResultadoManutencao> {
   const sessoesRemovidas = await limparSessoesExpiradas(pool);
   const r = await pool.query(`DELETE FROM codigos_email WHERE expira_em < now() - interval '1 hour'`);
+  const p = await pool.query('DELETE FROM sessoes_painel WHERE expira_em <= now()');
   const documentosExpurgados = opcoes.docs ? await expurgarDocumentosVencidos(pool, opcoes.docs) : 0;
-  const resultado: ResultadoManutencao = { sessoesRemovidas, codigosRemovidos: r.rowCount ?? 0, documentosExpurgados };
+  const resultado: ResultadoManutencao = {
+    sessoesRemovidas,
+    sessoesPainelRemovidas: p.rowCount ?? 0,
+    codigosRemovidos: r.rowCount ?? 0,
+    documentosExpurgados,
+  };
   if (opcoes.coletar) {
     try {
       const c = await coletarImprensaLeiloes(publicacoes);

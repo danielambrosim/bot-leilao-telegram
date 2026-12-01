@@ -102,7 +102,7 @@ export function foto(chatId = 42): Update {
   } as Update;
 }
 
-export function pdf(chatId = 42, mime = 'application/pdf', tamanho = 50_000): Update {
+export function pdf(chatId = 42, mime = 'application/pdf', tamanho = 50_000, prefixo = 'd-'): Update {
   return {
     update_id: ++updateId,
     message: {
@@ -110,7 +110,7 @@ export function pdf(chatId = 42, mime = 'application/pdf', tamanho = 50_000): Up
       date: 0,
       chat: chatPrivado(chatId),
       from: { id: chatId, is_bot: false, first_name: 'A' },
-      document: { file_id: `d-${updateId}`, file_unique_id: 'd', mime_type: mime, file_size: tamanho, file_name: 'x' },
+      document: { file_id: `${prefixo}${updateId}`, file_unique_id: 'd', mime_type: mime, file_size: tamanho, file_name: 'x' },
     },
   } as Update;
 }

@@ -29,6 +29,7 @@ import type { PublicacaoRepo } from '../publicacoes/repo';
 import { FONTE as FONTE_IMPRENSA } from '../scraper/imprensaLeiloes';
 import { mascararCPF, parseDataNascimento, somenteDigitos, validarCNPJ, validarCPF, validarEmail } from '../util/documentosBr';
 import { escapeHtml, parseStartPayload } from './startPayload';
+import { ArquivoInvalidoError, detectarMime } from '../util/arquivo';
 import {
   createViaCep,
   formatarEndereco,
@@ -182,7 +183,7 @@ export const MSG = {
   nomeInvalido: 'Digite seu nome completo (nome e sobrenome).',
   pedirEmail: 'Qual é o seu e-mail? Vou enviar um código de confirmação.',
   emailInvalido: 'E-mail inválido. Digite novamente:',
-  emailIndisponivel: 'Este e-mail não pode ser usado. Informe outro ou fale com o leiloeiro.',
+  emailIndisponivel: 'Não foi possível usar este e-mail. Informe outro ou fale com o leiloeiro.',
   limiteEnvios: 'Muitos códigos enviados na última hora. Aguarde um pouco e tente novamente.',
   falhaEnvioEmail: 'Não consegui enviar o e-mail agora. Confira o endereço e digite-o novamente.',
   codigoEnviado: 'Enviei um código de 6 dígitos para seu e-mail (vale 10 minutos). Digite o código:',
@@ -190,7 +191,7 @@ export const MSG = {
   codigoExpirado: 'Código expirado ou bloqueado por tentativas. Digite seu e-mail novamente para receber outro.',
   pedirCpf: 'E-mail confirmado ✅\n\nAgora informe seu CPF:',
   cpfInvalido: 'CPF inválido. Confira os números e digite novamente:',
-  cpfIndisponivel: 'Este CPF já está vinculado a outra conta. Fale com o leiloeiro para regularizar.',
+  cpfIndisponivel: 'Não foi possível continuar com este CPF. Confira os números ou fale com o leiloeiro.',
   perguntaCnpj: 'Vai arrematar em nome de empresa (CNPJ)?',
   pedirCnpj: 'Informe o CNPJ:',
   cnpjInvalido: 'CNPJ inválido. Digite novamente:',
@@ -221,6 +222,8 @@ export const MSG = {
   pedirIdentidade: 'Envie uma foto (ou PDF) do seu documento de identidade com foto (RG ou CNH).',
   pedirComprovante: 'Documento recebido ✅\n\nAgora envie uma foto (ou PDF) do comprovante de residência.',
   arquivoInvalido: 'Envie uma foto ou um arquivo JPG, PNG ou PDF de até 10 MB.',
+  arquivoAdulterado:
+    'Um dos arquivos enviados não é um JPG, PNG ou PDF válido. Envie de novo a foto (ou PDF) do documento de identidade.',
   usarBotoes: 'Use os botões da mensagem acima para continuar.',
   cancelado: 'Cadastro interrompido. Seus dados digitados foram descartados.',
   semCadastro: 'Você ainda não tem cadastro. Abra o link de habilitação enviado pelo leiloeiro.',
@@ -252,7 +255,7 @@ export function createBot(deps: BotDeps): Bot<BotContext> {
     const e = err.error;
     if (e instanceof GrammyError) console.error('[bot] erro da API Telegram:', e.description);
     else if (e instanceof HttpError) console.error('[bot] falha de rede com o Telegram:', e.message);
-    else console.error('[bot] erro não tratado:', e);
+    else console.error('[bot] erro não tratado:', e instanceof Error ? `${e.name}: ${e.message}` : 'desconhecido'); // sem objeto inteiro: pode conter dados pessoais
     await err.ctx.reply(MSG.erroInterno).catch(() => undefined);
   });
 
@@ -473,8 +476,11 @@ export function createBot(deps: BotDeps): Bot<BotContext> {
         ['comprovante_residencia', d.comprovante],
       ] as Array<[TipoDocumento, DocPendente]>) {
         const conteudo = await baixar(ctx.api, doc.fileId);
+        // O mime_type vem do celular e pode ser falso: confere a assinatura real do arquivo
+        const real = detectarMime(conteudo);
+        if (!real || real !== doc.mime) throw new ArquivoInvalidoError(tipo);
         const s = await deps.docs.salvar(`chat-${chatId}`, conteudo);
-        salvos.push({ tipo, chave: s.chave, sha256: s.sha256, mime: doc.mime, tamanhoBytes: s.tamanhoBytes });
+        salvos.push({ tipo, chave: s.chave, sha256: s.sha256, mime: real, tamanhoBytes: s.tamanhoBytes });
       }
       await deps.arrematantes.criarComHabilitacao(
         {
@@ -503,6 +509,13 @@ export function createBot(deps: BotDeps): Bot<BotContext> {
       );
     } catch (err) {
       await Promise.all(salvos.map((s) => deps.docs.apagar(s.chave).catch(() => undefined)));
+      if (err instanceof ArquivoInvalidoError) {
+        fluxo.etapa = 'doc_identidade';
+        fluxo.dados.identidade = undefined;
+        fluxo.dados.comprovante = undefined;
+        await ctx.reply(MSG.arquivoAdulterado);
+        return;
+      }
       if (err instanceof ConflitoCadastroError) {
         ctx.session.fluxo = undefined;
         await mostrarMenu(ctx, err.campo === 'cpf' ? MSG.cpfIndisponivel : MSG.emailIndisponivel);

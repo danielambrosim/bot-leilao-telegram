@@ -206,7 +206,7 @@ export function createGestaoRepo(pool: Pool) {
       const papel = body.papel === 'dono' ? 'dono' : 'operador';
       const senha = `${randomBytes(9).toString('base64url')}-${(randomBytes(2).readUInt16BE(0) % 900) + 100}`;
       const { rows } = await pool.query(
-        `INSERT INTO operadores (leiloeiro_id, nome, email, senha_hash, papel) VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO operadores (leiloeiro_id, nome, email, senha_hash, papel, senha_temporaria) VALUES ($1, $2, $3, $4, $5, true)
          ON CONFLICT (email) DO NOTHING RETURNING id::int AS id`,
         [leiloeiroId, nome, e, await hashSenha(senha), papel],
       );
@@ -224,13 +224,15 @@ export function createGestaoRepo(pool: Pool) {
       const { rowCount } = await pool.query(
         `UPDATE operadores SET papel = coalesce($3, papel), ativo = coalesce($4, ativo),
                 senha_hash = coalesce($5, senha_hash),
+                senha_temporaria = CASE WHEN $5 IS NULL THEN senha_temporaria ELSE true END,
                 tentativas_falhas = CASE WHEN $5 IS NULL THEN tentativas_falhas ELSE 0 END,
                 bloqueado_ate = CASE WHEN $5 IS NULL THEN bloqueado_ate ELSE NULL END
           WHERE id = $2 AND leiloeiro_id = $1`,
         [leiloeiroId, alvoId, papel, ativo, senha ? await hashSenha(senha) : null],
       );
       if (!rowCount) throw new ValidacaoError('Pessoa não encontrada');
-      if (ativo === false) await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1', [alvoId]);
+      // Desativar, trocar papel ou gerar nova senha derruba as sessões abertas do alvo (senha antiga deixa de valer na hora)
+      if (ativo === false || papel || redefinir) await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1', [alvoId]);
       await auditar(pool, operadorId, leiloeiroId, 'equipe.alterado', { alvo: alvoId, papel, ativo, redefiniuSenha: redefinir });
       return { senha };
     },

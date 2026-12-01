@@ -16,6 +16,12 @@ import type { BuscarCep } from '../src/util/endereco';
 import { buscarHabilitados, gerarCsv } from '../src/exportacao/habilitados';
 
 // Fluxo completo do bot contra Postgres real. Requer TEST_DATABASE_URL (ver README).
+export function arquivoFalso(fileId: string): Buffer {
+  if (fileId.startsWith('x-')) return Buffer.from(`MZ executavel disfarcado ${fileId}`);
+  if (fileId.startsWith('d-')) return Buffer.from(`%PDF-1.4 conteudo-${fileId}`, 'latin1');
+  return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`conteudo-${fileId}`, 'latin1')]);
+}
+
 const url = process.env.TEST_DATABASE_URL;
 const CHAVE = Buffer.alloc(32, 7).toString('base64');
 
@@ -42,7 +48,8 @@ describe.skipIf(!url)('fluxo de cadastro e habilitação (Postgres real)', () =>
         docs,
         publicacoes: createPublicacaoRepo(pool),
         sessionStorage: createPgSessionStorage<SessionData>(pool),
-        baixarArquivo: async (_api, fileId) => Buffer.from(`conteudo-${fileId}`),
+        // Arquivos com assinatura real: PDF para documentos ('d-'), JPEG para fotos, lixo para 'x-'
+        baixarArquivo: async (_api, fileId) => arquivoFalso(fileId),
         buscarCep: cepFake,
       }),
     };
@@ -105,7 +112,7 @@ describe.skipIf(!url)('fluxo de cadastro e habilitação (Postgres real)', () =>
     // Arquivo em disco é cifrado; decifrado bate com o original
     const bruto = await readdir(path.join(dirDocs, 'chat-42'));
     expect(bruto).toHaveLength(2);
-    expect((await docs.ler(d[1].r2_key)).toString()).toMatch(/^conteudo-p-big-/);
+    expect((await docs.ler(d[1].r2_key)).toString('latin1')).toContain('conteudo-p-big-');
 
     const { rows: h } = await pool.query('SELECT status, termo_versao FROM habilitacoes');
     expect(h).toEqual([{ status: 'pendente', termo_versao: 1 }]);
@@ -426,5 +433,34 @@ describe.skipIf(!url)('fluxo de cadastro e habilitação (Postgres real)', () =>
     const csv = gerarCsv(linhas);
     expect(csv).toContain(';Pedra Azul Construções Ltda;Maria da Silva (CPF 529.982.247-25);');
     expect(csv).toContain('Maria da Silva;Jurídica;11.222.333/0001-81;ISENTO;');
+  });
+
+  it('upload: arquivo declarado como PDF mas com conteúdo de outro tipo é recusado e nada é gravado', async () => {
+    const { bot, chamadas } = montar();
+    await bot.handleUpdate(texto('/start colodete'));
+    await bot.handleUpdate(botao('termo:aceito'));
+    await bot.handleUpdate(texto('Maria da Silva'));
+    await bot.handleUpdate(texto('maria@exemplo.com'));
+    await bot.handleUpdate(texto(ultimoCodigo));
+    await bot.handleUpdate(texto('52998224725'));
+    await bot.handleUpdate(botao('cnpj:nao'));
+    await bot.handleUpdate(texto('25/08/1985'));
+    await bot.handleUpdate(botao('ec:casado'));
+    await bot.handleUpdate(texto('Empresário'));
+    await bot.handleUpdate(texto('1234567 SPTC/ES'));
+    await bot.handleUpdate(contato());
+    await bot.handleUpdate(texto('29015-000'));
+    await bot.handleUpdate(texto('412'));
+    await bot.handleUpdate(foto());
+    await bot.handleUpdate(pdf(42, 'application/pdf', 50_000, 'x-')); // "PDF" falso
+    await bot.handleUpdate(botao('confirmar:sim'));
+    expect(textosEnviados(chamadas).at(-1)).toBe(MSG.arquivoAdulterado);
+    expect((await pool.query('SELECT count(*)::int AS n FROM arrematantes')).rows[0].n).toBe(0);
+    expect((await pool.query('SELECT count(*)::int AS n FROM documentos')).rows[0].n).toBe(0);
+    const { readdir } = await import('node:fs/promises');
+    expect(await readdir(path.join(dirDocs, 'chat-42')).catch(() => [])).toHaveLength(0);
+    // volta para a etapa do documento: dá para reenviar
+    await bot.handleUpdate(foto());
+    expect(textosEnviados(chamadas).at(-1)).toBe(MSG.pedirComprovante);
   });
 });

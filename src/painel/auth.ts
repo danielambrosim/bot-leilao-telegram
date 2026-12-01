@@ -41,6 +41,8 @@ export interface Operador {
   email: string;
   papel: 'dono' | 'operador';
   nome: string | null;
+  /** Senha gerada por outra pessoa: precisa trocar antes de usar o painel */
+  senha_temporaria: boolean;
 }
 
 export type ResultadoLogin =
@@ -49,7 +51,7 @@ export type ResultadoLogin =
 
 const SELECT_OPERADOR = `
   SELECT o.id::int AS id, o.leiloeiro_id::int AS leiloeiro_id, l.nome AS leiloeiro_nome, l.slug AS leiloeiro_slug,
-         o.email::text AS email, o.papel, o.nome
+         o.email::text AS email, o.papel, o.nome, o.senha_temporaria
     FROM operadores o JOIN leiloeiros l ON l.id = o.leiloeiro_id`;
 
 export function createAuthPainel(pool: Pool) {
@@ -77,26 +79,33 @@ export function createAuthPainel(pool: Pool) {
         [email.trim().toLowerCase()],
       );
       const op = rows[0];
-      if (!op || !op.ativo) {
-        await conferirSenha(senha, await hashFicticio);
-        return { ok: false, motivo: 'invalido' };
-      }
+      // Sempre roda o scrypt (conta inexistente, inativa ou bloqueada): o tempo de resposta não revela nada
+      const senhaConfere = await conferirSenha(senha, op?.ativo ? op.senha_hash : await hashFicticio);
+      if (!op || !op.ativo) return { ok: false, motivo: 'invalido' };
       if (op.bloqueado) return { ok: false, motivo: 'bloqueado' };
 
-      if (!(await conferirSenha(senha, op.senha_hash))) {
-        const falhas = op.tentativas_falhas + 1;
-        const bloquear = falhas >= MAX_FALHAS;
-        await pool.query(
-          `UPDATE operadores SET tentativas_falhas = $2,
-             bloqueado_ate = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE bloqueado_ate END
-           WHERE id = $1`,
-          [op.id, bloquear ? 0 : falhas, bloquear, BLOQUEIO_MIN],
+      if (!senhaConfere) {
+        // Incremento atômico no banco: tentativas em paralelo não passam do limite
+        const { rows: r } = await pool.query<{ bloqueou: boolean }>(
+          `UPDATE operadores SET
+             tentativas_falhas = CASE WHEN tentativas_falhas + 1 >= $2 THEN 0 ELSE tentativas_falhas + 1 END,
+             bloqueado_ate = CASE WHEN tentativas_falhas + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE bloqueado_ate END
+           WHERE id = $1
+           RETURNING coalesce(bloqueado_ate > now(), false) AS bloqueou`,
+          [op.id, MAX_FALHAS, BLOQUEIO_MIN],
         );
-        await auditar(op.id, op.leiloeiro_id, 'painel.login_falhou', { ip, bloqueou: falhas >= MAX_FALHAS });
-        return { ok: false, motivo: falhas >= MAX_FALHAS ? 'bloqueado' : 'invalido' };
+        const bloqueou = !!r[0]?.bloqueou;
+        await auditar(op.id, op.leiloeiro_id, 'painel.login_falhou', { ip, bloqueou });
+        return { ok: false, motivo: bloqueou ? 'bloqueado' : 'invalido' };
       }
 
-      await pool.query('UPDATE operadores SET tentativas_falhas = 0, bloqueado_ate = NULL WHERE id = $1', [op.id]);
+      // Zera o contador só se a conta não foi bloqueada por outra tentativa simultânea
+      const { rowCount: liberado } = await pool.query(
+        `UPDATE operadores SET tentativas_falhas = 0, bloqueado_ate = NULL
+          WHERE id = $1 AND (bloqueado_ate IS NULL OR bloqueado_ate <= now())`,
+        [op.id],
+      );
+      if (!liberado) return { ok: false, motivo: 'bloqueado' };
       const token = randomBytes(32).toString('base64url');
       await pool.query(
         `INSERT INTO sessoes_painel (token_hash, operador_id, expira_em) VALUES ($1, $2, now() + make_interval(hours => $3))`,
@@ -117,18 +126,34 @@ export function createAuthPainel(pool: Pool) {
       return rows[0] ?? null;
     },
 
+    /** Troca a própria senha: confere a atual, exige senha forte e derruba as outras sessões. */
+    async trocarSenha(operadorId: number, atual: string, nova: string, tokenAtual: string | undefined) {
+      const { rows } = await pool.query<{ senha_hash: string; leiloeiro_id: number }>(
+        'SELECT senha_hash, leiloeiro_id::int AS leiloeiro_id FROM operadores WHERE id = $1',
+        [operadorId],
+      );
+      if (!rows[0] || !(await conferirSenha(atual, rows[0].senha_hash))) return { ok: false as const, erro: 'Senha atual incorreta' };
+      if (!senhaForte(nova)) return { ok: false as const, erro: 'A nova senha precisa de 12 caracteres ou mais, com letras e números' };
+      if (nova === atual) return { ok: false as const, erro: 'A nova senha precisa ser diferente da atual' };
+      await pool.query('UPDATE operadores SET senha_hash = $2, senha_temporaria = false WHERE id = $1', [operadorId, await hashSenha(nova)]);
+      await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1 AND token_hash <> $2', [operadorId, sha256(tokenAtual ?? '')]);
+      await auditar(operadorId, rows[0].leiloeiro_id, 'painel.senha_trocada');
+      return { ok: true as const };
+    },
+
     async logout(token: string | undefined) {
       if (token) await pool.query('DELETE FROM sessoes_painel WHERE token_hash = $1', [sha256(token)]);
     },
 
-    async criarOperador(leiloeiroSlug: string, email: string, senha: string, papel: 'dono' | 'operador' = 'dono') {
+    async criarOperador(leiloeiroSlug: string, email: string, senha: string, papel: 'dono' | 'operador' = 'dono', temporaria = false) {
       if (!senhaForte(senha)) throw new Error('Senha fraca: mínimo 12 caracteres, com letras e números');
       const { rows } = await pool.query<{ id: number }>(
-        `INSERT INTO operadores (leiloeiro_id, email, senha_hash, papel)
-         SELECT id, $2, $3, $4 FROM leiloeiros WHERE slug = $1
-         ON CONFLICT (email) DO UPDATE SET senha_hash = EXCLUDED.senha_hash, tentativas_falhas = 0, bloqueado_ate = NULL, ativo = true
+        `INSERT INTO operadores (leiloeiro_id, email, senha_hash, papel, senha_temporaria)
+         SELECT id, $2, $3, $4, $5 FROM leiloeiros WHERE slug = $1
+         ON CONFLICT (email) DO UPDATE SET senha_hash = EXCLUDED.senha_hash, senha_temporaria = EXCLUDED.senha_temporaria,
+           tentativas_falhas = 0, bloqueado_ate = NULL, ativo = true
          RETURNING id::int AS id`,
-        [leiloeiroSlug, email.trim().toLowerCase(), await hashSenha(senha), papel],
+        [leiloeiroSlug, email.trim().toLowerCase(), await hashSenha(senha), papel, temporaria],
       );
       if (!rows[0]) throw new Error(`Leiloeiro "${leiloeiroSlug}" não encontrado`);
       return rows[0].id;

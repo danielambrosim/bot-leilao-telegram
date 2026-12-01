@@ -59,7 +59,8 @@ async function main() {
     repo: createPainelRepo(pool),
     docs,
     telegram: bot.api,
-    producao: env.NODE_ENV === 'production',
+    // Cookie 'secure' em tudo que não é desenvolvimento local (http://127.0.0.1)
+    producao: env.NODE_ENV !== 'development',
     gestao: createGestaoRepo(pool),
     botUsername: bot.botInfo.username,
     mailFrom: env.MAIL_FROM,
