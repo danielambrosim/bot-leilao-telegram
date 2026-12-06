@@ -126,19 +126,30 @@ export function createPainelRouter(deps: PainelDeps): Router {
     next();
   };
 
-  api.post('/senha', exigirLogin, async (req: ReqOp, res) => {
-    const { atual, nova } = req.body ?? {};
-    if (typeof atual !== 'string' || typeof nova !== 'string' || atual.length > 200 || nova.length > 200) {
-      res.status(400).json({ erro: 'dados_invalidos' });
-      return;
-    }
-    const r2 = await deps.auth.trocarSenha(req.operador!.id, atual, nova, lerCookie(req, COOKIE));
-    if (!r2.ok) {
-      res.status(400).json({ erro: 'validacao', mensagem: r2.erro });
-      return;
-    }
-    res.json({ ok: true });
-  });
+  api.post(
+    '/senha',
+    rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }),
+    exigirLogin,
+    async (req: ReqOp, res) => {
+      const { atual, nova } = req.body ?? {};
+      if (typeof atual !== 'string' || typeof nova !== 'string' || atual.length > 200 || nova.length > 200) {
+        res.status(400).json({ erro: 'dados_invalidos' });
+        return;
+      }
+      const r2 = await deps.auth.trocarSenha(req.operador!.id, atual, nova, lerCookie(req, COOKIE));
+      if (!r2.ok && r2.sessaoEncerrada) {
+        // Errou a senha atual vezes demais: conta bloqueada e sessões derrubadas, o painel volta para o login
+        res.clearCookie(COOKIE, { path: PAINEL_PATH });
+        res.status(401).json({ erro: 'nao_autenticado' });
+        return;
+      }
+      if (!r2.ok) {
+        res.status(400).json({ erro: 'validacao', mensagem: r2.erro });
+        return;
+      }
+      res.json({ ok: true });
+    },
+  );
 
   api.post('/logout', async (req, res) => {
     await deps.auth.logout(lerCookie(req, COOKIE));
@@ -183,9 +194,10 @@ export function createPainelRouter(deps: PainelDeps): Router {
       return;
     }
     const conteudo = await deps.docs.ler(doc.r2_key);
-    await deps.auth.auditar(req.operador!.id, req.operador!.leiloeiro_id, 'painel.documento_aberto', { habilitacao: id, tipo });
     // Tipo REAL pela assinatura do arquivo (não pelo que foi gravado/informado pelo celular)
     const mime = detectarMime(conteudo);
+    // Audita depois da checagem: arquivo inválido não foi "aberto" e é sinal de registro adulterado
+    await deps.auth.auditar(req.operador!.id, req.operador!.leiloeiro_id, mime ? 'painel.documento_aberto' : 'painel.documento_invalido', { habilitacao: id, tipo });
     if (!mime) {
       res.status(422).json({ erro: 'documento_invalido' });
       return;
@@ -194,7 +206,7 @@ export function createPainelRouter(deps: PainelDeps): Router {
     res.setHeader('Content-Type', mime);
     // PDF sai como download (não abre dentro do domínio do painel); imagem abre isolada por CSP sandbox
     res.setHeader('Content-Disposition', `${mime === 'application/pdf' ? 'attachment' : 'inline'}; filename="${tipo}-${id}.${ext}"`);
-    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(conteudo);
   });

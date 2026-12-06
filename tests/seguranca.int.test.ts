@@ -166,6 +166,59 @@ describe.skipIf(!url)('correções da auditoria (Postgres real)', () => {
     expect(r.headers['content-type']).toBe('application/pdf');
     expect(r.headers['content-disposition']).toMatch(/^attachment;/);
     expect(r.headers['content-security-policy']).toMatch(/^sandbox/);
+    expect(r.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(r.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('documento com tipo inválido responde 422 e não é auditado como aberto', async () => {
+    const { rows: a } = await pool.query(
+      `INSERT INTO arrematantes (telegram_chat_id, nome, email, cpf, endereco) VALUES (3,'Ana','a@x.test','52998224725','Rua C') RETURNING id`,
+    );
+    const s = await docs.salvar('chat-3', Buffer.from('<html><script>alert(1)</script>'));
+    await pool.query(
+      `INSERT INTO documentos (arrematante_id, tipo, r2_key, sha256, mime, tamanho_bytes, expira_em) VALUES ($1,'identidade',$2,$3,'image/png',31, now()+interval '1 day')`,
+      [a[0].id, s.chave, s.sha256],
+    );
+    const { rows: h } = await pool.query(`INSERT INTO habilitacoes (arrematante_id, leiloeiro_id, termo_versao) VALUES ($1,1,1) RETURNING id`, [a[0].id]);
+    const op = (await logar('op@x.test')).agent;
+    expect((await op.get(`/painel/api/habilitacoes/${h[0].id}/documentos/identidade`)).status).toBe(422);
+    const { rows } = await pool.query(`SELECT acao FROM auditoria WHERE acao LIKE 'painel.documento%'`);
+    expect(rows.map((r) => r.acao)).toEqual(['painel.documento_invalido']);
+  });
+
+  it('troca de senha: senha atual errada conta no limite e, ao bloquear, derruba as sessões', async () => {
+    const { agent: op } = await logar('op@x.test');
+    const { agent: outra } = await logar('op@x.test');
+    for (let i = 1; i < MAX_FALHAS; i++) {
+      const r = await op.post('/painel/api/senha').set(H).send({ atual: `errada-${i}-abcdef`, nova: 'outra-senha-forte-1' });
+      expect(r.status).toBe(400);
+    }
+    const ultima = await op.post('/painel/api/senha').set(H).send({ atual: 'errada-fim-abcdef', nova: 'outra-senha-forte-1' });
+    expect([ultima.status, ultima.body]).toEqual([401, { erro: 'nao_autenticado' }]);
+    expect((await op.get('/painel/api/me')).status).toBe(401);
+    expect((await outra.get('/painel/api/me')).status).toBe(401);
+    expect((await logar('op@x.test')).r.status).toBe(401); // conta bloqueada também para login
+    const { rows } = await pool.query(`SELECT detalhes FROM auditoria WHERE acao = 'painel.troca_senha_falhou' ORDER BY id`);
+    expect(rows).toHaveLength(MAX_FALHAS);
+    expect(rows.at(-1)!.detalhes).toEqual({ bloqueou: true });
+  });
+
+  it('troca de senha certa mantém a sessão atual, derruba as outras e zera o contador', async () => {
+    const { agent: atual } = await logar('op@x.test');
+    const { agent: outra } = await logar('op@x.test');
+    await atual.post('/painel/api/senha').set(H).send({ atual: 'errada-abcdef-1', nova: 'outra-senha-forte-1' });
+    expect((await atual.post('/painel/api/senha').set(H).send({ atual: SENHA, nova: 'minha-senha-nova-9' })).status).toBe(200);
+    expect((await atual.get('/painel/api/me')).status).toBe(200);
+    expect((await outra.get('/painel/api/me')).status).toBe(401);
+    const { rows } = await pool.query(`SELECT tentativas_falhas FROM operadores WHERE email = 'op@x.test'`);
+    expect(rows[0].tentativas_falhas).toBe(0);
+  });
+
+  it('troca de papel pelo dono derruba as sessões do alvo', async () => {
+    const vitima = (await logar('op@x.test')).agent;
+    const dono = (await logar('dono@x.test')).agent;
+    const { rows } = await pool.query(`SELECT id FROM operadores WHERE email = 'op@x.test'`);
+    expect((await dono.patch(`/painel/api/equipe/${rows[0].id}`).set(H).send({ papel: 'dono' })).status).toBe(200);
+    expect((await vitima.get('/painel/api/me')).status).toBe(401);
   });
 });

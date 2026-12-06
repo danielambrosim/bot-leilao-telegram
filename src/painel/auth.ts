@@ -65,6 +65,19 @@ export function createAuthPainel(pool: Pool) {
     );
   }
 
+  /** Conta uma senha errada (login ou troca de senha). Incremento atômico: tentativas em paralelo não passam do limite. */
+  async function registrarFalha(operadorId: number): Promise<boolean> {
+    const { rows } = await pool.query<{ bloqueou: boolean }>(
+      `UPDATE operadores SET
+         tentativas_falhas = CASE WHEN tentativas_falhas + 1 >= $2 THEN 0 ELSE tentativas_falhas + 1 END,
+         bloqueado_ate = CASE WHEN tentativas_falhas + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE bloqueado_ate END
+       WHERE id = $1
+       RETURNING coalesce(bloqueado_ate > now(), false) AS bloqueou`,
+      [operadorId, MAX_FALHAS, BLOQUEIO_MIN],
+    );
+    return !!rows[0]?.bloqueou;
+  }
+
   return {
     auditar,
 
@@ -85,16 +98,7 @@ export function createAuthPainel(pool: Pool) {
       if (op.bloqueado) return { ok: false, motivo: 'bloqueado' };
 
       if (!senhaConfere) {
-        // Incremento atômico no banco: tentativas em paralelo não passam do limite
-        const { rows: r } = await pool.query<{ bloqueou: boolean }>(
-          `UPDATE operadores SET
-             tentativas_falhas = CASE WHEN tentativas_falhas + 1 >= $2 THEN 0 ELSE tentativas_falhas + 1 END,
-             bloqueado_ate = CASE WHEN tentativas_falhas + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE bloqueado_ate END
-           WHERE id = $1
-           RETURNING coalesce(bloqueado_ate > now(), false) AS bloqueou`,
-          [op.id, MAX_FALHAS, BLOQUEIO_MIN],
-        );
-        const bloqueou = !!r[0]?.bloqueou;
+        const bloqueou = await registrarFalha(op.id);
         await auditar(op.id, op.leiloeiro_id, 'painel.login_falhou', { ip, bloqueou });
         return { ok: false, motivo: bloqueou ? 'bloqueado' : 'invalido' };
       }
@@ -126,18 +130,32 @@ export function createAuthPainel(pool: Pool) {
       return rows[0] ?? null;
     },
 
-    /** Troca a própria senha: confere a atual, exige senha forte e derruba as outras sessões. */
+    /**
+     * Troca a própria senha: confere a atual, exige senha forte e derruba as outras sessões.
+     * Senha atual errada conta no mesmo limite do login; ao bloquear, derruba todas as sessões
+     * (quem tem uma sessão roubada não pode ficar testando a senha).
+     */
     async trocarSenha(operadorId: number, atual: string, nova: string, tokenAtual: string | undefined) {
       const { rows } = await pool.query<{ senha_hash: string; leiloeiro_id: number }>(
         'SELECT senha_hash, leiloeiro_id::int AS leiloeiro_id FROM operadores WHERE id = $1',
         [operadorId],
       );
-      if (!rows[0] || !(await conferirSenha(atual, rows[0].senha_hash))) return { ok: false as const, erro: 'Senha atual incorreta' };
-      if (!senhaForte(nova)) return { ok: false as const, erro: 'A nova senha precisa de 12 caracteres ou mais, com letras e números' };
-      if (nova === atual) return { ok: false as const, erro: 'A nova senha precisa ser diferente da atual' };
-      await pool.query('UPDATE operadores SET senha_hash = $2, senha_temporaria = false WHERE id = $1', [operadorId, await hashSenha(nova)]);
+      const op = rows[0];
+      if (!op) return { ok: false as const, erro: 'Senha atual incorreta', sessaoEncerrada: false };
+      if (!(await conferirSenha(atual, op.senha_hash))) {
+        const bloqueou = await registrarFalha(operadorId);
+        await auditar(operadorId, op.leiloeiro_id, 'painel.troca_senha_falhou', { bloqueou });
+        if (bloqueou) await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1', [operadorId]);
+        return { ok: false as const, erro: 'Senha atual incorreta', sessaoEncerrada: bloqueou };
+      }
+      if (!senhaForte(nova)) return { ok: false as const, erro: 'A nova senha precisa de 12 caracteres ou mais, com letras e números', sessaoEncerrada: false };
+      if (nova === atual) return { ok: false as const, erro: 'A nova senha precisa ser diferente da atual', sessaoEncerrada: false };
+      await pool.query(
+        'UPDATE operadores SET senha_hash = $2, senha_temporaria = false, tentativas_falhas = 0 WHERE id = $1',
+        [operadorId, await hashSenha(nova)],
+      );
       await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1 AND token_hash <> $2', [operadorId, sha256(tokenAtual ?? '')]);
-      await auditar(operadorId, rows[0].leiloeiro_id, 'painel.senha_trocada');
+      await auditar(operadorId, op.leiloeiro_id, 'painel.senha_trocada');
       return { ok: true as const };
     },
 
