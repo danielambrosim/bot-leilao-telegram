@@ -5,6 +5,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
+[![Site](https://img.shields.io/badge/site-sbl--site-0369A1)](https://danielambrosim.github.io/sbl-site/)
 
 Habilitação digital de arrematantes para leiloeiros. O arrematante abre o link (ou QR code) do leiloeiro
 no Telegram, faz um **cadastro único** com documentos e se habilita; a equipe do leiloeiro analisa,
@@ -14,6 +15,8 @@ de leilão.
 > **Sobre o nome.** SBL nasceu em 2025 como *Sistema Bot Leilão*, quando o projeto era só um bot que
 > tentava cadastrar o arrematante em sites de leilão. Na v2 o produto passou a atender o **leiloeiro**
 > (B2B) e a sigla ganhou o sentido atual: **Sistema de Bot para Leiloeiros**.
+
+**Site do produto:** [danielambrosim.github.io/sbl-site](https://danielambrosim.github.io/sbl-site/) · apresentação para leiloeiros.
 
 **Produção:** bot `@api_leilao_bot` · painel em `/painel` · cliente piloto: Colodete Leilões.
 
@@ -202,6 +205,7 @@ Quer usar o SBL no seu escritório de leilões ou contribuir com o projeto?
 
 - **E-mail:** [dambrosimcolodete@gmail.com](mailto:dambrosimcolodete@gmail.com)
 - **LinkedIn:** [Daniel Ambrosim Colodete](https://www.linkedin.com/in/daniel-ambrosim-colodete/)
+- **Site:** [danielambrosim.github.io/sbl-site](https://danielambrosim.github.io/sbl-site/)
 
 ## Licença
 
