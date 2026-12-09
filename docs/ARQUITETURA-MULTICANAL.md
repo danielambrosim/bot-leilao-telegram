@@ -1,9 +1,31 @@
-# Arquitetura multicanal: Telegram e WhatsApp
+# Multicanal (WhatsApp): ideia adiada
 
-> Status: **proposta** para discussão. Nenhum código foi alterado.
+> Status: **adiado**. O SBL segue **só no Telegram**. Nenhum código nem migração decorre deste documento agora.
 > Vocabulário (módulo, interface, seam, adaptador, profundidade) segue a skill `codebase-design` de `mattpocock/skills`.
 
-## Objetivo
+## Decisão
+
+Daniel decidiu focar no Telegram. O WhatsApp fica para uso futuro. Este documento guarda o desenho já pensado para não perder o trabalho, mas **não é plano de execução**.
+
+- **Nada a fazer no código por causa dele.** A refatoração "fase 1" (separar o núcleo do Telegram) só vale a pena se pagar por si mesma; não será feita só por antecipação.
+- **A migração 009 fica livre** para o que vier antes. O `CREATE TABLE identidades_canal` abaixo é apenas rascunho.
+- **Nada do Telegram foi acoplado de propósito** a este desenho: o que existe hoje continua valendo.
+
+## Quando reabrir
+
+Só quando houver pelo menos um destes sinais:
+
+1. Um leiloeiro pedir WhatsApp por escrito (demanda real, não hipótese).
+2. O piloto no Telegram estiver estável, com pendências de segurança/LGPD do briefing fechadas.
+3. Daniel/Colodete responderem as perguntas em aberto (fim do documento).
+
+Primeiro passo ao reabrir: **fase 0** (conta Meta Business e verificação), que leva dias a semanas e não exige código.
+
+---
+
+# Anexo: o desenho (rascunho guardado)
+
+## Objetivo (do desenho)
 
 O leiloeiro escolhe em quais canais recebe habilitações: **só Telegram, só WhatsApp ou os dois**. O arrematante é **uma pessoa**, não "um chat": o mesmo cadastro vale em qualquer canal.
 
