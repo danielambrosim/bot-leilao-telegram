@@ -166,6 +166,29 @@ Também muda, sem migração de dados:
 
 **4. Vincular cadastros de canais diferentes exige código no e-mail, nunca só o CPF.** Motivo: CPF não é segredo; só o CPF permitiria assumir o cadastro de outra pessoa. O código de e-mail já existe (`codigoEmail.ts`) e prova posse da caixa de e-mail cadastrada.
 
+## Tabela-verdade do desenho (2^6 = 64 situações)
+
+Passei o desenho por todas as combinações de 6 fatores sim/não que decidem o que acontece quando chega uma mensagem num canal: assinatura do webhook válida, mensagem repetida, canal ativo para o leiloeiro, identidade já existe, CPF já cadastrado em outro canal, código de e-mail certo. A ordem de checagem do desenho dá estes resultados:
+
+| Situações | Resultado |
+|---|---|
+| 32 | assinatura inválida: rejeitar 401, nada processado |
+| 16 | mensagem repetida: ignorar com 200 |
+| 8 | canal não habilitado: responder aviso |
+| 4 | identidade existe: fluxo normal |
+| 2 | CPF novo: novo cadastro |
+| 1 | CPF em outro canal e código certo: vincular |
+| 1 | CPF em outro canal e código errado: recusar |
+
+**Regra que sai disso:** a ordem é assinatura, depois repetida, depois canal ativo, depois identidade. Assinatura vem **antes** da deduplicação, senão um atacante queima ids de mensagem legítimos.
+
+**Furos que a tabela achou (decidir antes da fase 3):**
+
+1. **Canal desativado não estava no desenho.** Definido: quem não tem cadastro recebe aviso e nada é criado; quem já tem cadastro continua podendo usar `/excluirmeusdados` (LGPD não depende de o leiloeiro manter o canal ligado).
+2. **CPF e e-mail são `UNIQUE` hoje.** Quem se cadastra no WhatsApp com o CPF que já usou no Telegram estoura violação de unicidade, não um erro amigável. Até a fase 6 o bot deve detectar isso antes do INSERT e responder "você já tem cadastro em outro canal", sem tentar criar.
+3. **Vínculo errado precisa de limite.** O código errado reaproveita o contador de `codigoEmail.ts` (tentativas e bloqueio), para não virar adivinhação de código.
+4. **16 combinações são impossíveis** (identidade existe e o mesmo CPF está em outro canal): a unicidade de CPF garante que seria a mesma pessoa, então vale o fluxo normal. Não precisam de teste, só de uma constraint que continue valendo.
+
 ## Plano em fases (um PR pequeno por fase)
 
 | Fase | O quê | Pronto quando |
