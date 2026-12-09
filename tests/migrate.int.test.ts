@@ -15,8 +15,19 @@ describe.skipIf(!url)('migrações + repositório (Postgres real)', () => {
 
   it('aplica do zero e é idempotente', async () => {
     await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-    expect(await migrate(pool)).toEqual(['001_init.sql', '002_publicacoes.sql', '003_dados_cadastrais.sql', '004_painel.sql', '005_dados_complementares.sql', '006_config_painel.sql', '007_senha_temporaria.sql']);
+    expect(await migrate(pool)).toEqual(['001_init.sql', '002_publicacoes.sql', '003_dados_cadastrais.sql', '004_painel.sql', '005_dados_complementares.sql', '006_config_painel.sql', '007_senha_temporaria.sql', '008_indices_fk.sql']);
     expect(await migrate(pool)).toEqual([]);
+  });
+
+  it('008: toda chave estrangeira tem índice começando por ela', async () => {
+    const { rows } = await pool.query(`
+      SELECT c.conrelid::regclass::text AS tabela, a.attname AS coluna
+        FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+       WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+         AND NOT EXISTS (
+           SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1])`);
+    expect(rows).toEqual([]);
   });
 
   it('seed + busca por slug (só ativos)', async () => {

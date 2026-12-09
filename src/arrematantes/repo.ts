@@ -107,8 +107,11 @@ export interface ArrematanteRepo {
   /** Completa dados exigidos depois do cadastro original (só preenche o que está vazio). */
   complementar(arrematanteId: number, dados: DadosComplementares): Promise<void>;
   listarHabilitacoes(arrematanteId: number): Promise<HabilitacaoResumo[]>;
-  /** Exclusão a pedido do titular (LGPD art. 18). Retorna as chaves dos documentos para apagar do storage. */
-  excluir(arrematanteId: number): Promise<string[]>;
+  /**
+   * Exclusão a pedido do titular (LGPD art. 18). `apagarArquivos` roda ANTES de confirmar no banco:
+   * se falhar, nada é excluído (o titular tenta de novo) e nunca sobra arquivo sem registro.
+   */
+  excluir(arrematanteId: number, apagarArquivos: (chaves: string[]) => Promise<void>): Promise<void>;
 }
 
 async function auditar(c: PoolClient | Pool, acao: string, atorId: number, leiloeiroId: number | null, alvo?: string) {
@@ -238,7 +241,7 @@ export function createArrematanteRepo(pool: Pool): ArrematanteRepo {
       return rows;
     },
 
-    async excluir(arrematanteId) {
+    async excluir(arrematanteId, apagarArquivos) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -247,8 +250,9 @@ export function createArrematanteRepo(pool: Pool): ArrematanteRepo {
         ]);
         await client.query('DELETE FROM arrematantes WHERE id = $1', [arrematanteId]);
         await auditar(client, 'arrematante.excluido_pelo_titular', arrematanteId, null);
+        // Antes do COMMIT: se o storage falhar, o ROLLBACK desfaz tudo. Apagar duas vezes é inofensivo (idempotente).
+        await apagarArquivos(docs.rows.map((d) => d.r2_key));
         await client.query('COMMIT');
-        return docs.rows.map((d) => d.r2_key);
       } catch (err) {
         await client.query('ROLLBACK');
         throw err;

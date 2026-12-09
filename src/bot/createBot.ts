@@ -449,10 +449,8 @@ export function createBot(deps: BotDeps): Bot<BotContext> {
       ctx.session.fluxo = undefined;
       if (acao !== 'sim') return void (await mostrarMenu(ctx, MSG.exclusaoCancelada));
       const a = await deps.arrematantes.buscarPorChat(ctx.chat.id);
-      if (a) {
-        const chaves = await deps.arrematantes.excluir(a.id);
-        await Promise.all(chaves.map((c) => deps.docs.apagar(c).catch((e) => console.error('[docs] apagar', e))));
-      }
+      // Falha ao apagar arquivo cancela a exclusão inteira (cai no errorBoundary: "tente novamente")
+      if (a) await deps.arrematantes.excluir(a.id, async (chaves) => void (await Promise.all(chaves.map((c) => deps.docs.apagar(c)))));
       return void (await ctx.reply(MSG.exclusaoFeita, { reply_markup: { remove_keyboard: true } }));
     }
 
