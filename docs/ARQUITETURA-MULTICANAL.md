@@ -1,0 +1,199 @@
+# Arquitetura multicanal: Telegram e WhatsApp
+
+> Status: **proposta** para discussão. Nenhum código foi alterado.
+> Vocabulário (módulo, interface, seam, adaptador, profundidade) segue a skill `codebase-design` de `mattpocock/skills`.
+
+## Objetivo
+
+O leiloeiro escolhe em quais canais recebe habilitações: **só Telegram, só WhatsApp ou os dois**. O arrematante é **uma pessoa**, não "um chat": o mesmo cadastro vale em qualquer canal.
+
+Não existe "migração de usuários". Os dois canais convivem; quem já está no Telegram continua lá, e quem chegar pelo WhatsApp usa o mesmo cadastro (CPF e e-mail).
+
+## O problema hoje
+
+`src/bot/createBot.ts` (809 linhas) mistura **regra de negócio** (etapas do cadastro, validações, termo) com **Telegram** (grammY, teclados, `ctx.reply`, `parse_mode: 'HTML'`, `getFile`). O Telegram também vazou para fora do bot:
+
+| Onde | Acoplamento |
+|---|---|
+| `db/migrations/001_init.sql` | `arrematantes.telegram_chat_id BIGINT NOT NULL UNIQUE` e `codigos_email.telegram_chat_id` |
+| `src/arrematantes/repo.ts` | `buscarPorChat(chatId: number)` |
+| `src/verificacao/codigoEmail.ts` | código de e-mail amarrado ao `chatId` |
+| `src/painel/router.ts:234` | avisa a decisão com `telegram.sendMessage(chatId, …)` |
+| `src/bot/createBot.ts:482` | documentos salvos como `chat-<id>` |
+| `src/http/app.ts`, `src/main.ts` | webhook e polling do Telegram |
+| `src/bot/startPayload.ts` | `escapeHtml` do Telegram e deep link `?start=` |
+
+## Arquitetura proposta
+
+```mermaid
+flowchart LR
+  subgraph Canais["Canais (fora do nosso código)"]
+    TG["Telegram"]
+    WA["WhatsApp<br/>Cloud API (Meta)"]
+  end
+
+  subgraph Adaptadores["Adaptadores (um por canal)"]
+    ATG["Telegram<br/>grammY, teclados, HTML"]
+    AWA["WhatsApp<br/>webhook assinado, botões, templates"]
+  end
+
+  PORTA(["Porta do canal<br/>enviar · baixarArquivo"])
+
+  subgraph Nucleo["Núcleo: Habilitação (módulo profundo)"]
+    FLUXO["Fluxo do cadastro<br/>etapas, validações, termo"]
+    MSGS["Catálogo de mensagens<br/>texto neutro"]
+  end
+
+  subgraph Servicos["Serviços compartilhados"]
+    ID["Identidades<br/>(canal, id) → arrematante"]
+    COD["Código de e-mail"]
+    DOCS["Documentos cifrados"]
+    NOT["Notificador<br/>escolhe o canal"]
+  end
+
+  PAINEL["Painel do leiloeiro<br/>aprova, recusa, escolhe canais"]
+  DB[("Postgres")]
+
+  TG --> ATG
+  WA --> AWA
+  ATG -- "EntradaCanal" --> FLUXO
+  AWA -- "EntradaCanal" --> FLUXO
+  FLUXO -- "Saída[]" --> PORTA
+  PORTA --> ATG
+  PORTA --> AWA
+  FLUXO --> MSGS
+  FLUXO --> ID
+  FLUXO --> COD
+  FLUXO --> DOCS
+  PAINEL --> NOT
+  NOT --> PORTA
+  ID --> DB
+  COD --> DB
+  DOCS --> DB
+  PAINEL --> DB
+```
+
+### A interface do núcleo (a parte que importa)
+
+O núcleo recebe **eventos neutros** e devolve **saídas neutras**. Não conhece grammY nem Meta.
+
+```ts
+type Canal = 'telegram' | 'whatsapp';
+interface Identidade { canal: Canal; id: string }   // chat_id ou número (wa_id)
+
+type EntradaCanal =
+  | { tipo: 'inicio';  de: Identidade; leiloeiro?: string }        // /start slug · "habilitar slug"
+  | { tipo: 'texto';   de: Identidade; texto: string; idMensagem: string }
+  | { tipo: 'escolha'; de: Identidade; valor: string }             // botão ou item de lista
+  | { tipo: 'arquivo'; de: Identidade; ref: string; mime?: string }
+  | { tipo: 'contato'; de: Identidade; celular: string };
+
+type Saida =
+  | { tipo: 'texto'; texto: string }                               // **negrito** neutro
+  | { tipo: 'opcoes'; texto: string; opcoes: { valor: string; rotulo: string }[] }
+  | { tipo: 'pedir_contato'; texto: string };
+
+interface Habilitacao { receber(e: EntradaCanal): Promise<Saida[]> }
+interface PortaCanal {
+  enviar(para: Identidade, saidas: Saida[]): Promise<void>;
+  baixarArquivo(ref: string): Promise<Buffer>;
+}
+```
+
+Por que isso é bom:
+
+- **Módulo profundo:** interface de um método, dezenas de etapas atrás dela.
+- **Seam real:** com dois adaptadores (Telegram e WhatsApp) o seam deixa de ser hipotético.
+- **Teste uma vez só:** um teste de ponta a ponta do cadastro roda no núcleo com um canal falso, sem grammY e sem a Meta. Cada adaptador tem testes só da sua tradução.
+- **Cada canal renderiza do seu jeito:** `opcoes` vira `InlineKeyboard` no Telegram, botões (até 3) ou lista (até 10) no WhatsApp.
+
+## Dados (migração 008, só adiciona)
+
+```sql
+-- Uma pessoa, várias identidades (uma por canal)
+CREATE TABLE identidades_canal (
+  canal          TEXT   NOT NULL CHECK (canal IN ('telegram', 'whatsapp')),
+  id_externo     TEXT   NOT NULL,
+  arrematante_id BIGINT NOT NULL REFERENCES arrematantes(id) ON DELETE CASCADE,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (canal, id_externo)
+);
+INSERT INTO identidades_canal (canal, id_externo, arrematante_id)
+  SELECT 'telegram', telegram_chat_id::text, id FROM arrematantes;
+
+-- Canais que cada leiloeiro habilitou
+CREATE TABLE leiloeiro_canais (
+  leiloeiro_id BIGINT NOT NULL REFERENCES leiloeiros(id) ON DELETE CASCADE,
+  canal        TEXT   NOT NULL CHECK (canal IN ('telegram', 'whatsapp')),
+  ativo        BOOLEAN NOT NULL DEFAULT true,
+  PRIMARY KEY (leiloeiro_id, canal)
+);
+INSERT INTO leiloeiro_canais (leiloeiro_id, canal) SELECT id, 'telegram' FROM leiloeiros;
+```
+
+Também muda, sem migração de dados:
+
+- `sessoes_bot.chave` passa a ser `canal:id` (sessões expiram em 30 min, então nada a converter).
+- `codigos_email` ganha `canal` + `id_externo` (nova tabela ou coluna; a chave hoje é só `telegram_chat_id`).
+- `arrematantes.telegram_chat_id` precisa deixar de ser `NOT NULL` (quem nasce no WhatsApp não tem). **Isso afrouxa uma regra existente: combinar antes de aplicar.** A coluna só sai de vez numa migração futura, depois de tudo migrado.
+- Documentos: chave `arrematante-<id>` em vez de `chat-<id>`.
+- `/excluirmeusdados` apaga todas as identidades, em todos os canais.
+
+## Telegram × WhatsApp: o que muda na prática
+
+| Item | Telegram (hoje) | WhatsApp | Impacto no desenho |
+|---|---|---|---|
+| Link de entrada | `t.me/bot?start=slug` | `wa.me/<número>?text=habilitar slug`: o texto vem preenchido, **o usuário precisa apertar enviar** | Evento `inicio` vem de um parser de texto |
+| Celular | botão "compartilhar contato" | o número **já é** o identificador | Etapa `celular` some no WhatsApp |
+| Botões | inline, sem limite prático | até 3 botões ou lista de até 10 itens | Estado civil (5 opções) e lista de leiloeiros viram lista; paginar se passar de 10 |
+| Formatação | HTML | `*negrito*`, `_itálico_` | Texto neutro + um renderizador por canal |
+| Aviso ao arrematante | livre | **fora da janela de 24 h só com template aprovado pela Meta** | A decisão (aprovado/recusado) sai por template; começar a aprovar cedo |
+| Arquivos | `getFile` + token do bot | id da mídia + token, URL de vida curta | Baixar na hora, sem guardar a URL |
+| Segurança do webhook | header com segredo | `X-Hub-Signature-256` (HMAC do corpo bruto) | Rota nova com corpo bruto; validar antes de processar |
+| Reentrega | `update_id` | a Meta repete se não responder 200 rápido | Responder 200 logo e deduplicar pelo id da mensagem |
+| Custo | grátis | templates cobrados por mensagem | Definir quem paga |
+| Configuração inicial | BotFather, minutos | conta Meta Business verificada, dias a semanas | **Começar já, em paralelo ao código** |
+
+> Limites de botões, tamanho de mídia, prazo da janela e tabela de preços mudam. Confirmar na documentação vigente da Meta antes de implementar cada item.
+
+## Decisões difíceis de desfazer
+
+**1. Identidades em tabela própria, não uma coluna por canal.** Motivo: terceiro canal (e-mail, SMS) vira uma linha, não uma migração. Evite quando: houver certeza de que serão só dois canais para sempre (não é o caso de produto).
+
+**2. WhatsApp pela API oficial (Cloud API da Meta), nunca por biblioteca não oficial** (WhatsApp Web, Baileys e similares). Motivo: guardamos CPF e documentos de clientes reais; número banido no meio de um leilão é incidente. Evite a API oficial quando: só em protótipo descartável.
+
+**3. Núcleo devolve saídas neutras e cada adaptador renderiza.** Motivo: as regras de formatação são o que mais difere entre os canais. Evite quando: surgir um canal com recurso que não cabe em `texto`/`opcoes`/`pedir_contato`; aí se amplia `Saida`, não se vaza canal para dentro do núcleo.
+
+**4. Vincular cadastros de canais diferentes exige código no e-mail, nunca só o CPF.** Motivo: CPF não é segredo; só o CPF permitiria assumir o cadastro de outra pessoa. O código de e-mail já existe (`codigoEmail.ts`) e prova posse da caixa de e-mail cadastrada.
+
+## Plano em fases (um PR pequeno por fase)
+
+| Fase | O quê | Pronto quando |
+|---|---|---|
+| **0** (paralela, sem código) | Conta Meta Business, verificação da empresa, número, rascunho dos templates, decidir Cloud API direto ou provedor oficial (BSP) | Número de teste enviando mensagem |
+| **1** | **Refatorar sem mudar comportamento:** extrair `Habilitacao` e `PortaCanal`; o Telegram vira o primeiro adaptador. Teste de ponta a ponta do cadastro no núcleo com canal falso | Os 154 testes atuais passam sem editar nenhum; produção idêntica |
+| **2** | Migração 008 e repositórios por identidade (`buscarPorIdentidade`); sessão e código de e-mail por `canal:id` | Telegram segue igual; `identidades_canal` preenchida |
+| **3** | Adaptador WhatsApp: webhook (verificação + assinatura + deduplicação), envio de texto/botões/lista, download de mídia, templates. Atrás de `WHATSAPP_ENABLED=false` | Cadastro completo no número de teste |
+| **4** | Painel: escolher canais por leiloeiro, link e QR por canal, notificador que respeita os canais ativos | Colodete liga o WhatsApp sem deploy |
+| **5** | Piloto com a Colodete nos dois canais | Habilitações reais chegando por ambos |
+| **6** | Vincular cadastros entre canais (decisão 4) | Arrematante do Telegram entra no WhatsApp sem recadastrar |
+
+**Rollback:** `WHATSAPP_ENABLED=false` volta ao comportamento atual. O Telegram nunca depende do WhatsApp.
+
+**Fase 1 é a maior e a mais arriscada** (82 usos de `ctx.*` em `createBot.ts`). Por isso ela é refatoração pura, com os testes existentes como rede de segurança, antes de qualquer linha de WhatsApp.
+
+## Riscos
+
+- **Prazo da Meta** (verificação de empresa e aprovação de templates) é o caminho crítico, não o código.
+- **Identificador do usuário no WhatsApp:** a Meta está introduzindo nomes de usuário e identificadores por empresa, que podem esconder o número em alguns casos. Se o número não vier, a etapa `celular` volta a ser necessária. Verificar na documentação vigente antes da fase 3.
+- **Custo recorrente** dos templates, por leiloeiro.
+- **Dado pessoal em mais um operador:** a Meta passa a processar as mensagens com CPF e fotos de documentos. Atualizar o termo/LGPD antes do piloto.
+- **Regra "uma pessoa, vários canais"** muda a semântica de `UNIQUE (telegram_chat_id)`: hoje a unicidade protege contra duplicata; depois, quem protege é `(canal, id_externo)` mais a checagem de e-mail/CPF já existente.
+
+## Perguntas em aberto (precisam de decisão do Daniel/Colodete)
+
+1. **Número compartilhado do SBL** (um número, todos os leiloeiros; mais simples) ou **um número por leiloeiro** (marca própria, mais custo e burocracia)? Recomendação: compartilhado no piloto.
+2. **Cloud API direto** (sem intermediário) ou **provedor oficial (BSP)** para facilitar a conta Meta?
+3. Quem **paga** os templates: SBL ou leiloeiro?
+4. Arrematante com os dois canais: **avisar nos dois** ou no último usado?
+5. A Colodete quer o WhatsApp **além** do Telegram, ou como canal principal?
