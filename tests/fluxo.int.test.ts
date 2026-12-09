@@ -7,7 +7,7 @@ import { migrate } from '../src/db/migrate';
 import { createLeiloeiroRepo } from '../src/leiloeiros/repo';
 import { createArrematanteRepo } from '../src/arrematantes/repo';
 import { createCodigoEmailService, LIMITES } from '../src/verificacao/codigoEmail';
-import { createLocalDocStore } from '../src/docs/store';
+import { createLocalDocStore, type DocStore } from '../src/docs/store';
 import { createPublicacaoRepo } from '../src/publicacoes/repo';
 import { createPgSessionStorage } from '../src/bot/sessionStorage';
 import { MSG, type SessionData } from '../src/bot/createBot';
@@ -36,8 +36,8 @@ describe.skipIf(!url)('fluxo de cadastro e habilitação (Postgres real)', () =>
         ? { logradouro: '', bairro: '', cidade: 'Linhares', uf: 'ES' }
         : null;
 
-  const montar = () => {
-    const docs = createLocalDocStore(dirDocs, CHAVE);
+  const montar = (adaptarDocs: (d: DocStore) => DocStore = (d) => d) => {
+    const docs = adaptarDocs(createLocalDocStore(dirDocs, CHAVE));
     return {
       docs,
       ...montarBot({
@@ -257,6 +257,25 @@ describe.skipIf(!url)('fluxo de cadastro e habilitação (Postgres real)', () =>
     for (const t of ['arrematantes', 'documentos', 'habilitacoes']) {
       expect((await pool.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n).toBe(0);
     }
+    expect(await readdir(path.join(dirDocs, 'chat-42'))).toHaveLength(0);
+  });
+
+  it('LGPD: storage fora do ar cancela a exclusão; o bot pede para tentar de novo e a 2ª tentativa funciona', async () => {
+    const ruim = montar((d) => ({ ...d, apagar: async () => { throw new Error('storage fora do ar'); } }));
+    await cadastroCompleto(ruim.bot);
+    const antes = (await readdir(path.join(dirDocs, 'chat-42'))).length;
+    expect(antes).toBeGreaterThan(0);
+    await ruim.bot.handleUpdate(texto('/excluirmeusdados'));
+    await ruim.bot.handleUpdate(botao('excluir:sim'));
+    expect(textosEnviados(ruim.chamadas).at(-1)).toBe(MSG.erroInterno);
+    expect((await pool.query('SELECT count(*)::int AS n FROM arrematantes')).rows[0].n).toBe(1);
+    expect(await readdir(path.join(dirDocs, 'chat-42'))).toHaveLength(antes);
+
+    const bom = montar();
+    await bom.bot.handleUpdate(texto('/excluirmeusdados'));
+    await bom.bot.handleUpdate(botao('excluir:sim'));
+    expect(textosEnviados(bom.chamadas).at(-1)).toBe(MSG.exclusaoFeita);
+    expect((await pool.query('SELECT count(*)::int AS n FROM arrematantes')).rows[0].n).toBe(0);
     expect(await readdir(path.join(dirDocs, 'chat-42'))).toHaveLength(0);
   });
 
