@@ -107,7 +107,7 @@ Por que isso é bom:
 - **Teste uma vez só:** um teste de ponta a ponta do cadastro roda no núcleo com um canal falso, sem grammY e sem a Meta. Cada adaptador tem testes só da sua tradução.
 - **Cada canal renderiza do seu jeito:** `opcoes` vira `InlineKeyboard` no Telegram, botões (até 3) ou lista (até 10) no WhatsApp.
 
-## Dados (migração 008, só adiciona)
+## Dados (migração 009, só adiciona)
 
 ```sql
 -- Uma pessoa, várias identidades (uma por canal)
@@ -172,7 +172,7 @@ Também muda, sem migração de dados:
 |---|---|---|
 | **0** (paralela, sem código) | Conta Meta Business, verificação da empresa, número, rascunho dos templates, decidir Cloud API direto ou provedor oficial (BSP) | Número de teste enviando mensagem |
 | **1** | **Refatorar sem mudar comportamento:** extrair `Habilitacao` e `PortaCanal`; o Telegram vira o primeiro adaptador. Teste de ponta a ponta do cadastro no núcleo com canal falso | Os 154 testes atuais passam sem editar nenhum; produção idêntica |
-| **2** | Migração 008 e repositórios por identidade (`buscarPorIdentidade`); sessão e código de e-mail por `canal:id` | Telegram segue igual; `identidades_canal` preenchida |
+| **2** | Migração 009 e repositórios por identidade (`buscarPorIdentidade`); sessão e código de e-mail por `canal:id` | Telegram segue igual; `identidades_canal` preenchida |
 | **3** | Adaptador WhatsApp: webhook (verificação + assinatura + deduplicação), envio de texto/botões/lista, download de mídia, templates. Atrás de `WHATSAPP_ENABLED=false` | Cadastro completo no número de teste |
 | **4** | Painel: escolher canais por leiloeiro, link e QR por canal, notificador que respeita os canais ativos | Colodete liga o WhatsApp sem deploy |
 | **5** | Piloto com a Colodete nos dois canais | Habilitações reais chegando por ambos |
