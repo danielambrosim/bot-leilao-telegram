@@ -31,7 +31,7 @@ export const arrematantesVazio: ArrematanteRepo = {
   habilitar: async () => ({ criada: true }),
   statusHabilitacao: async () => null,
   listarHabilitacoes: async () => [],
-  excluir: async () => [],
+  excluir: async () => undefined,
   complementar: async () => undefined,
 };
 
