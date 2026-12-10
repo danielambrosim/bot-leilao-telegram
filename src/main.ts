@@ -64,6 +64,11 @@ async function main() {
     gestao: createGestaoRepo(pool),
     botUsername: bot.botInfo.username,
     mailFrom: env.MAIL_FROM,
+    // Envio real do link por e-mail entra com o domínio verificado (PR F). Por enquanto, só desenvolvimento local.
+    enviarRecuperacao:
+      env.NODE_ENV === 'development'
+        ? async (email, link) => void console.warn(`[painel:dev] Link de recuperação para ${email}: ${link}`)
+        : undefined,
   });
   const app = createApp({
     pool,

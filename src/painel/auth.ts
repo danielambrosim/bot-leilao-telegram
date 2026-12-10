@@ -8,6 +8,7 @@ const PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 export const SESSAO_HORAS = 8;
 export const MAX_FALHAS = 5;
 export const BLOQUEIO_MIN = 15;
+export const RECUPERACAO_MIN = 30;
 
 /** Hash de senha com scrypt (nativo do Node). Formato: scrypt$N$r$p$salt$hash */
 export async function hashSenha(senha: string): Promise<string> {
@@ -81,15 +82,15 @@ export function createAuthPainel(pool: Pool) {
   return {
     auditar,
 
-    async login(email: string, senha: string, ip?: string): Promise<ResultadoLogin> {
+    async login(identificador: string, senha: string, ip?: string): Promise<ResultadoLogin> {
       const { rows } = await pool.query<{
         id: number; leiloeiro_id: number; senha_hash: string; tentativas_falhas: number; bloqueado: boolean; ativo: boolean;
       }>(
         `SELECT o.id::int AS id, o.leiloeiro_id::int AS leiloeiro_id, o.senha_hash, o.tentativas_falhas,
                 coalesce(o.bloqueado_ate > now(), false) AS bloqueado, (o.ativo AND l.ativo) AS ativo
            FROM operadores o JOIN leiloeiros l ON l.id = o.leiloeiro_id
-          WHERE o.email = $1`,
-        [email.trim().toLowerCase()],
+          WHERE o.email = $1 OR o.usuario = $1`,
+        [identificador.trim().toLowerCase()],
       );
       const op = rows[0];
       // Sempre roda o scrypt (conta inexistente, inativa ou bloqueada): o tempo de resposta não revela nada
@@ -159,19 +160,77 @@ export function createAuthPainel(pool: Pool) {
       return { ok: true as const };
     },
 
+    /**
+     * Pede recuperação de senha. Só o dono (ativo) recupera sozinho; operador pede ao dono em Equipe.
+     * Devolve o token (para montar o link) ou null; quem chama responde IGUAL nos dois casos.
+     */
+    async solicitarRecuperacao(identificador: string, ip?: string): Promise<{ token: string; email: string } | null> {
+      const { rows } = await pool.query<{ id: number; leiloeiro_id: number; email: string }>(
+        `SELECT o.id::int AS id, o.leiloeiro_id::int AS leiloeiro_id, o.email::text AS email
+           FROM operadores o JOIN leiloeiros l ON l.id = o.leiloeiro_id
+          WHERE (o.email = $1 OR o.usuario = $1) AND o.papel = 'dono' AND o.ativo AND l.ativo`,
+        [identificador.trim().toLowerCase()],
+      );
+      const op = rows[0];
+      if (!op) return null;
+      const token = randomBytes(32).toString('base64url');
+      // Um pedido novo invalida o anterior ainda não usado
+      await pool.query('UPDATE recuperacoes_senha SET usado_em = now() WHERE operador_id = $1 AND usado_em IS NULL', [op.id]);
+      await pool.query(
+        'INSERT INTO recuperacoes_senha (token_hash, operador_id, expira_em) VALUES ($1, $2, now() + make_interval(mins => $3))',
+        [sha256(token), op.id, RECUPERACAO_MIN],
+      );
+      await auditar(op.id, op.leiloeiro_id, 'painel.recuperacao_pedida', { ip });
+      return { token, email: op.email };
+    },
+
+    async linkRecuperacaoValido(token: string): Promise<boolean> {
+      if (!token || token.length > 100) return false;
+      const { rowCount } = await pool.query(
+        `SELECT 1 FROM recuperacoes_senha r JOIN operadores o ON o.id = r.operador_id JOIN leiloeiros l ON l.id = o.leiloeiro_id
+          WHERE r.token_hash = $1 AND r.usado_em IS NULL AND r.expira_em > now() AND o.papel = 'dono' AND o.ativo AND l.ativo`,
+        [sha256(token)],
+      );
+      return !!rowCount;
+    },
+
+    /** Redefine a senha pelo link: uso único, derruba todas as sessões e desbloqueia a conta. */
+    async redefinirSenha(token: string, nova: string): Promise<{ ok: true } | { ok: false; motivo: 'link' | 'fraca' }> {
+      if (!token || token.length > 100) return { ok: false, motivo: 'link' };
+      // Senha fraca não gasta o link: a pessoa corrige e tenta de novo
+      if (!senhaForte(nova)) return { ok: false, motivo: 'fraca' };
+      const { rows } = await pool.query<{ operador_id: number; leiloeiro_id: number }>(
+        `UPDATE recuperacoes_senha r SET usado_em = now()
+           FROM operadores o JOIN leiloeiros l ON l.id = o.leiloeiro_id
+          WHERE r.token_hash = $1 AND r.usado_em IS NULL AND r.expira_em > now() AND o.id = r.operador_id
+            AND o.papel = 'dono' AND o.ativo AND l.ativo
+          RETURNING o.id::int AS operador_id, o.leiloeiro_id::int AS leiloeiro_id`,
+        [sha256(token)],
+      );
+      const r = rows[0];
+      if (!r) return { ok: false, motivo: 'link' };
+      await pool.query(
+        'UPDATE operadores SET senha_hash = $2, senha_temporaria = false, tentativas_falhas = 0, bloqueado_ate = NULL WHERE id = $1',
+        [r.operador_id, await hashSenha(nova)],
+      );
+      await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1', [r.operador_id]);
+      await auditar(r.operador_id, r.leiloeiro_id, 'painel.senha_redefinida');
+      return { ok: true };
+    },
+
     async logout(token: string | undefined) {
       if (token) await pool.query('DELETE FROM sessoes_painel WHERE token_hash = $1', [sha256(token)]);
     },
 
-    async criarOperador(leiloeiroSlug: string, email: string, senha: string, papel: 'dono' | 'operador' = 'dono', temporaria = false) {
+    async criarOperador(leiloeiroSlug: string, email: string, senha: string, papel: 'dono' | 'operador' = 'dono', temporaria = false, usuario?: string) {
       if (!senhaForte(senha)) throw new Error('Senha fraca: mínimo 12 caracteres, com letras e números');
       const { rows } = await pool.query<{ id: number }>(
-        `INSERT INTO operadores (leiloeiro_id, email, senha_hash, papel, senha_temporaria)
-         SELECT id, $2, $3, $4, $5 FROM leiloeiros WHERE slug = $1
+        `INSERT INTO operadores (leiloeiro_id, email, senha_hash, papel, senha_temporaria, usuario)
+         SELECT id, $2, $3, $4, $5, $6 FROM leiloeiros WHERE slug = $1
          ON CONFLICT (email) DO UPDATE SET senha_hash = EXCLUDED.senha_hash, senha_temporaria = EXCLUDED.senha_temporaria,
-           tentativas_falhas = 0, bloqueado_ate = NULL, ativo = true
+           tentativas_falhas = 0, bloqueado_ate = NULL, ativo = true, usuario = coalesce(EXCLUDED.usuario, operadores.usuario)
          RETURNING id::int AS id`,
-        [leiloeiroSlug, email.trim().toLowerCase(), await hashSenha(senha), papel, temporaria],
+        [leiloeiroSlug, email.trim().toLowerCase(), await hashSenha(senha), papel, temporaria, usuario?.trim().toLowerCase() ?? null],
       );
       if (!rows[0]) throw new Error(`Leiloeiro "${leiloeiroSlug}" não encontrado`);
       return rows[0].id;

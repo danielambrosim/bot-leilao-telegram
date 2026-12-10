@@ -6,6 +6,7 @@ import { createAuthPainel } from '../painel/auth';
 
 // Uso: npm run operador:criar -- <slug-leiloeiro> <email> [dono|operador]
 // Senha: variável SENHA_OPERADOR (mín. 12, letras e números) ou gerada aleatoriamente e exibida UMA vez.
+// Nome de usuário opcional (login sem e-mail): variável USUARIO_OPERADOR (3-32: letras minúsculas, números, . _ -).
 // Rodar de novo com o mesmo e-mail redefine a senha e desbloqueia o acesso.
 (async () => {
   config({ quiet: true });
@@ -22,7 +23,7 @@ import { createAuthPainel } from '../painel/auth';
   const pool = createPool(url);
   try {
     await migrate(pool);
-    await createAuthPainel(pool).criarOperador(slug, email, senha, papelArg, geradaAqui);
+    await createAuthPainel(pool).criarOperador(slug, email, senha, papelArg, geradaAqui, process.env.USUARIO_OPERADOR);
     console.log(`Operador ${email} (${papelArg}) pronto para o leiloeiro "${slug}".`);
     if (geradaAqui) {
       console.log(`Senha inicial: ${senha}`);

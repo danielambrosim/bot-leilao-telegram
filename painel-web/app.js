@@ -101,23 +101,8 @@ function descreverAtividade(a) {
 }
 
 // ---------- Sessão ----------
-function mostrarLogin() { $('#tela-app').hidden = true; $('#tela-senha').hidden = true; $('#tela-login').hidden = false; $('#login-email').focus(); }
+function mostrarLogin() { $('#tela-app').hidden = true; $('#tela-senha').hidden = true; $('#tela-login').hidden = false; authMostrar(); }
 
-$('#form-login').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const erro = $('#login-erro');
-  erro.hidden = true;
-  try {
-    await enviar('/login', 'POST', { email: $('#login-email').value, senha: $('#login-senha').value });
-    $('#login-senha').value = '';
-    await iniciar();
-  } catch (e) {
-    erro.textContent = e.codigo === 'invalido'
-      ? 'E-mail ou senha incorretos. Após 5 tentativas erradas, o acesso fica bloqueado por 15 minutos.'
-      : e.status === 429 ? 'Muitas tentativas a partir desta rede. Aguarde alguns minutos.' : 'Não foi possível entrar. Tente novamente.';
-    erro.hidden = false;
-  }
-});
 $('#btn-sair').addEventListener('click', async () => { await enviar('/logout', 'POST').catch(() => undefined); operador = null; mostrarLogin(); });
 
 function atualizarBadge(n) { const b = $('#badge-pendentes'); b.textContent = n || 0; b.hidden = !n; }
