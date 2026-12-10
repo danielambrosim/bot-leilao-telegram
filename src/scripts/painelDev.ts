@@ -26,7 +26,7 @@ import { createGestaoRepo } from '../painel/gestao';
     `INSERT INTO leiloeiros (slug, nome, termo_texto) VALUES ('colodete', 'Colodete Leilões (teste local)', 'Termo de teste')
      ON CONFLICT (slug) DO NOTHING`,
   );
-  const senha = process.env.SENHA_OPERADOR ?? `${randomBytes(6).toString('base64url')}-${randomBytes(2).readUIntBE(0, 2) % 100 + 10}`;
+  const senha = process.env.SENHA_OPERADOR ?? `${randomBytes(9).toString('base64url')}-${randomBytes(2).readUIntBE(0, 2) % 100 + 10}`;
   await auth.criarOperador('colodete', 'dono@colodete.local', senha, 'dono', false, 'colodete.admin');
 
   const docs = createLocalDocStore(await mkdtemp(path.join(tmpdir(), 'sbl-dev-')), randomBytes(32).toString('base64'));
