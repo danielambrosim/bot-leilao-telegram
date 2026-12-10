@@ -40,12 +40,16 @@ async function main() {
 
   const publicacoes = createPublicacaoRepo(pool);
   const docs = criarDocStore(env);
+  const mailer = createMailer(env);
+  if (env.NODE_ENV === 'production' && !env.PAINEL_URL) {
+    console.warn('[painel] PAINEL_URL não definida: a recuperação de senha por e-mail está desativada.');
+  }
   const bot = createBot({
     token: env.TELEGRAM_TOKEN,
     leiloeiros: createLeiloeiroRepo(pool),
     arrematantes: createArrematanteRepo(pool),
     codigos: createCodigoEmailService(pool, env.APP_SECRET),
-    mailer: createMailer(env),
+    mailer,
     docs,
     publicacoes,
     sessionStorage: createPgSessionStorage<SessionData>(pool),
@@ -64,11 +68,9 @@ async function main() {
     gestao: createGestaoRepo(pool),
     botUsername: bot.botInfo.username,
     mailFrom: env.MAIL_FROM,
-    // Envio real do link por e-mail entra com o domínio verificado (PR F). Por enquanto, só desenvolvimento local.
-    enviarRecuperacao:
-      env.NODE_ENV === 'development'
-        ? async (email, link) => void console.warn(`[painel:dev] Link de recuperação para ${email}: ${link}`)
-        : undefined,
+    // Link de recuperação por e-mail (Resend/SMTP). Em desenvolvimento sem SMTP, o link aparece no console.
+    painelUrl: env.PAINEL_URL,
+    enviarRecuperacao: (email, link) => mailer.enviarRecuperacaoSenha(email, link),
   });
   const app = createApp({
     pool,

@@ -46,6 +46,9 @@ const schema = z
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
     MAIL_FROM: z.string().optional(),
+    // Endereço público do painel (ex.: https://painel.sblleiloes.com.br). É a origem do link de recuperação de senha enviado por e-mail.
+    // Sem ele em produção, o link NÃO é enviado (nunca se usa o cabeçalho Host).
+    PAINEL_URL: z.string().url('PAINEL_URL deve ser uma URL completa').optional(),
 
     // Resend via API HTTPS (recomendado em hosts que bloqueiam SMTP, como o Render grátis).
     // Se ausente e SMTP_HOST=smtp.resend.com, a chave de SMTP_PASS é usada na API.
@@ -71,6 +74,9 @@ const schema = z
         path: ['SMTP_HOST'],
         message: 'produção exige MAIL_FROM e um meio de envio (SMTP_HOST ou RESEND_API_KEY)',
       });
+    }
+    if (env.NODE_ENV === 'production' && env.PAINEL_URL && !env.PAINEL_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['PAINEL_URL'], message: 'em produção PAINEL_URL precisa começar com https://' });
     }
     if (env.BOT_MODE === 'webhook') {
       if (!env.PUBLIC_URL?.startsWith('https://')) {

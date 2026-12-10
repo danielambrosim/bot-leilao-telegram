@@ -200,9 +200,12 @@ describe.skipIf(!url)('autenticação do leiloeiro: login por usuário e recuper
     expect((await request(app()).post('/painel/api/login').set(H).send({ email: 'dono@colodete.test', senha: SENHA })).status).toBe(200);
   });
 
-  it('novo pedido invalida o link anterior', async () => {
+  it('novo pedido (depois da espera) invalida o link anterior; antes da espera é ignorado', async () => {
     await operador();
     const um = await auth.solicitarRecuperacao('dono@colodete.test');
+    expect(await auth.solicitarRecuperacao('dono@colodete.test')).toBeNull(); // dentro da espera: nada novo
+    expect(await auth.linkRecuperacaoValido(um!.token)).toBe(true);
+    await pool.query(`UPDATE recuperacoes_senha SET criado_em = now() - interval '2 minutes'`);
     const dois = await auth.solicitarRecuperacao('dono@colodete.test');
     expect(await auth.linkRecuperacaoValido(um!.token)).toBe(false);
     expect(await auth.linkRecuperacaoValido(dois!.token)).toBe(true);
