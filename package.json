@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "carga:local": "tsx tests/carga/carga.ts",
     "coletar:imprensa": "tsx src/scripts/coletarImprensa.ts",
     "exportar:habilitados": "tsx src/scripts/exportarHabilitados.ts",
     "seed": "tsx src/scripts/seed.ts",
