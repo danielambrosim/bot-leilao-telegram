@@ -1,0 +1,41 @@
+# Mantém o serviço do Render grátis acordado em dias úteis, para o primeiro cadastro do dia não esperar.
+# Segunda a sexta, a cada 10 min, dentro da janela ACORDAR_HORAS (hora de Brasília, padrão 8-19).
+# Sábado e domingo não roda. O agendador do GitHub pode atrasar alguns minutos (best-effort).
+#
+# Configuração (Settings > Secrets and variables > Actions):
+#   Secret    SBL_URL         ex.: https://sbl-bot-mj6r.onrender.com
+#   Variable  ACORDAR_HORAS   opcional, formato INICIO-FIM em horas de Brasília. Ex.: 8-19
+name: acordar
+
+on:
+  schedule:
+    # UTC 10h-23h = 7h-20h em Brasília (sem horário de verão); o script filtra a janela exata.
+    - cron: "*/10 10-23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Ignorar a janela de horário (teste manual)"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: acordar
+  cancel-in-progress: true
+
+jobs:
+  acordar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Acordar o serviço
+        run: bash .github/scripts/acordar.sh
+        env:
+          SBL_URL: ${{ secrets.SBL_URL }}
+          ACORDAR_HORAS: ${{ vars.ACORDAR_HORAS }}
+          FORCAR: ${{ github.event_name == 'workflow_dispatch' && inputs.forcar && '1' || '0' }}
