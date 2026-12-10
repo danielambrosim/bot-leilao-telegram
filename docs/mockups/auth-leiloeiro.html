@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SBL · Autenticação do leiloeiro · protótipo visual</title>
+<!-- PROTÓTIPO VISUAL ESTÁTICO. Sem JavaScript, sem formulário funcional, sem backend. Serve só para aprovar o design. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0F1B2D; --navy-2:#1B2B44; --navy-linha:#22344F; --navy-texto:#C9D3E1; --navy-suave:#9AABC2;
+  --fundo:#F3F5F8; --superficie:#fff; --linha:#DDE3EB; --borda-campo:#7C8BA1;
+  --texto:#142033; --texto-2:#3B4B61; --suave:#53647B;
+  --azul:#1F5FAD; --azul-escuro:#174A87; --azul-claro:#EAF1FB; --ouro:#C9993A;
+  --ok:#0E4D2D; --ok-fundo:#DDF2E5; --ok-borda:#5FA97D;
+  --erro:#7A1710; --erro-vivo:#B42318; --erro-fundo:#FDECEA; --erro-borda:#E08A82;
+  --aviso:#5C3B00; --aviso-fundo:#FCEFD7; --aviso-borda:#D9A441;
+  --info:#143F73; --info-fundo:#EAF1FB; --info-borda:#8DB3E6;
+  --f-texto:Inter,"Segoe UI",Roboto,Arial,sans-serif; --f-titulo:"IBM Plex Sans",Inter,"Segoe UI",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#E7EBF1;color:var(--texto);font:14px/1.5 var(--f-texto)}
+h1,h2,h3,p{margin:0}
+.pagina{max-width:1264px;margin:0 auto;padding:32px 32px 80px}
+.cab-doc h1{font:700 26px/1.2 var(--f-titulo)}
+.cab-doc p{color:var(--suave);margin-top:6px;max-width:760px}
+.aviso-doc{margin-top:14px;padding:10px 14px;border:1px solid var(--aviso-borda);background:var(--aviso-fundo);color:var(--aviso);border-radius:8px;font-size:13px}
+.fluxo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:22px 0 8px}
+.fluxo span.n{background:var(--navy);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}
+.fluxo i{color:var(--suave);font-style:normal}
+.titulo-tela{margin:44px 0 10px;display:flex;align-items:baseline;gap:12px}
+.titulo-tela b{font:700 13px var(--f-titulo);background:var(--navy);color:#fff;border-radius:6px;padding:3px 9px}
+.titulo-tela h2{font:600 18px var(--f-titulo)}
+.titulo-tela span{color:var(--suave);font-size:13px}
+
+/* ===== Moldura de tela (desktop 1200x720) ===== */
+.frame{width:1200px;height:720px;display:grid;grid-template-columns:5fr 7fr;background:#fff;border:1px solid #C5CEDA;border-radius:12px;overflow:hidden}
+.brand{background:var(--navy);color:#fff;padding:44px 48px;display:flex;flex-direction:column;justify-content:space-between;position:relative}
+.brand::after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:linear-gradient(var(--ouro),var(--ouro))}
+.logo{display:flex;align-items:center;gap:12px}
+.logo .sel{width:40px;height:40px;border-radius:10px;background:var(--navy-2);border:1px solid var(--navy-linha);display:grid;place-items:center;color:var(--ouro)}
+.logo strong{display:block;font:700 18px var(--f-titulo);letter-spacing:.2px}
+.logo small{display:block;color:var(--navy-suave);font-size:12px}
+.brand h3{font:600 28px/1.25 var(--f-titulo);max-width:360px}
+.brand .sub{color:var(--navy-texto);margin-top:12px;max-width:360px;font-size:15px}
+.pontos{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.pontos li{display:flex;gap:12px;align-items:flex-start;color:var(--navy-texto);font-size:13.5px}
+.pontos svg{flex:none;color:var(--ouro);margin-top:2px}
+.pontos b{color:#fff;display:block;font-weight:600}
+.lado{background:var(--fundo);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:32px}
+.seguro{position:absolute;top:24px;right:28px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--texto-2);background:#fff;border:1px solid var(--linha);border-radius:999px;padding:6px 12px}
+.seguro svg{color:var(--ok)}
+.card{width:420px;background:#fff;border:1px solid var(--linha);border-radius:12px;padding:36px 36px 30px;box-shadow:0 1px 2px rgba(15,27,45,.06),0 8px 24px rgba(15,27,45,.06)}
+.card h1{font:700 24px/1.25 var(--f-titulo)}
+.card .lead{color:var(--texto-2);margin-top:8px;font-size:14.5px}
+.rodape{position:absolute;bottom:20px;left:0;right:0;text-align:center;color:var(--suave);font-size:12px}
+.rodape a{color:var(--suave)}
+.icone-grande{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;margin-bottom:18px}
+.icone-grande.azul{background:var(--azul-claro);color:var(--azul)}
+.icone-grande.verde{background:var(--ok-fundo);color:var(--ok)}
+.icone-grande.ambar{background:var(--aviso-fundo);color:var(--aviso)}
+
+/* ===== Componentes ===== */
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.i.p{width:16px;height:16px}
+.campo{margin-top:20px}
+.campo label{display:block;font-weight:600;font-size:13.5px;margin-bottom:6px;color:var(--texto)}
+.campo .ajuda{font-size:12.5px;color:var(--suave);margin-top:6px}
+.entrada{display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;border:1px solid var(--borda-campo);border-radius:8px;background:#fff;color:var(--suave)}
+.entrada .v{flex:1;color:var(--texto);font-size:15px;min-width:0}
+.entrada .v.vazio{color:var(--suave)}
+.entrada .mostrar{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--azul);border-left:1px solid var(--linha);padding-left:10px;height:26px}
+.entrada.hover{border-color:#4A5B73;background:#FAFBFD}
+.entrada.foco{border-color:var(--azul);box-shadow:0 0 0 3px rgba(31,95,173,.28);color:var(--azul)}
+.entrada.erro{border-color:var(--erro-vivo);border-width:2px;padding:0 11px;background:var(--erro-fundo)}
+.entrada.erro svg:first-child{color:var(--erro-vivo)}
+.entrada.ok{border-color:#2F7D52;border-width:2px;padding:0 11px}
+.entrada.off{background:#EEF1F5;border-color:#C5CEDA;color:#7A889C}
+.entrada.off .v{color:#7A889C}
+.msg-campo{display:flex;gap:6px;align-items:flex-start;margin-top:6px;font-size:12.5px;font-weight:500}
+.msg-campo.erro{color:var(--erro)}
+.msg-campo svg{flex:none;margin-top:1px}
+.cursor{display:inline-block;width:1.5px;height:18px;background:var(--azul);vertical-align:middle;margin-left:1px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:48px;border-radius:8px;border:1px solid transparent;font:600 15px var(--f-titulo);margin-top:22px}
+.btn.primario{background:var(--azul);color:#fff}
+.btn.primario.hover{background:var(--azul-escuro)}
+.btn.primario.foco{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--azul)}
+.btn.primario.off{background:#D5DCE6;color:#5B6B80;border-color:#C5CEDA}
+.btn.sec{background:#fff;color:var(--azul);border-color:#8DA6C6}
+.btn.sec.off{color:#5B6B80;border-color:#C5CEDA;background:#F3F5F8}
+.btn.link{background:none;color:var(--azul);height:40px;margin-top:10px;font-weight:600}
+.spin{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:g 0.9s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.linha-acoes{display:flex;justify-content:flex-end;margin-top:12px}
+.link{color:var(--azul);font-weight:600;font-size:13.5px;text-decoration:underline;text-underline-offset:3px}
+.voltar{display:inline-flex;align-items:center;gap:6px;color:var(--azul);font-weight:600;font-size:13.5px;margin-top:20px}
+.centro{text-align:center}
+.alerta{display:flex;gap:12px;padding:12px 14px;border-radius:8px;border:1px solid;margin-top:18px;font-size:13.5px}
+.alerta svg{flex:none;margin-top:1px}
+.alerta b{display:block;font-weight:600;margin-bottom:2px}
+.alerta.erro{background:var(--erro-fundo);border-color:var(--erro-borda);color:var(--erro)}
+.alerta.ok{background:var(--ok-fundo);border-color:var(--ok-borda);color:var(--ok)}
+.alerta.info{background:var(--info-fundo);border-color:var(--info-borda);color:var(--info)}
+.alerta.aviso{background:var(--aviso-fundo);border-color:var(--aviso-borda);color:var(--aviso)}
+.reserva{height:0}
+.email-box{margin-top:18px;border:1px solid var(--linha);background:#F8FAFC;border-radius:8px;padding:12px 14px;display:flex;gap:12px;align-items:center}
+.email-box svg{color:var(--suave)}
+.email-box b{display:block;font-size:13.5px}
+.email-box span{font-size:12.5px;color:var(--suave)}
+.passos{margin:20px 0 0;padding:0;list-style:none;display:grid;gap:10px;font-size:13.5px;color:var(--texto-2)}
+.passos li{display:flex;gap:10px;align-items:flex-start}
+.passos em{flex:none;width:22px;height:22px;border-radius:50%;background:var(--azul-claro);color:var(--azul-escuro);font:600 12px/22px var(--f-titulo);text-align:center;font-style:normal}
+.forca{margin-top:10px}
+.barras{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.barras i{height:6px;border-radius:3px;background:#DDE3EB}
+.barras.n2 i:nth-child(-n+2){background:#C77700}
+.barras.n3 i:nth-child(-n+3){background:#2F7D52}
+.barras.n4 i{background:#14673D}
+.barras.n1 i:nth-child(1){background:var(--erro-vivo)}
+.forca-rot{display:flex;justify-content:space-between;font-size:12.5px;margin-top:6px;color:var(--texto-2)}
+.forca-rot b{font-weight:600}
+.reqs{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;font-size:13px;color:var(--texto-2)}
+.reqs li{display:flex;gap:8px;align-items:center}
+.reqs .c{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;flex:none}
+.reqs .sim .c{background:var(--ok-fundo);color:var(--ok)}
+.reqs .nao .c{border:1.5px solid var(--borda-campo);color:transparent}
+.reqs .sim em,.reqs .nao em{margin-left:auto;font-size:11.5px;font-style:normal;font-weight:600}
+.reqs .sim em{color:var(--ok)}.reqs .nao em{color:var(--suave)}
+
+/* ===== Folha de estados ===== */
+.folha{background:#fff;border:1px solid #C5CEDA;border-radius:12px;padding:28px 32px}
+.folha h3{font:600 15px var(--f-titulo);margin:26px 0 12px;color:var(--navy)}
+.folha h3:first-child{margin-top:0}
+.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px}
+.grade.dois{grid-template-columns:repeat(2,1fr)}
+.cel small{display:block;font-size:12px;color:var(--suave);margin-bottom:6px;font-weight:600}
+.cel .alerta,.cel .btn,.cel .campo{margin-top:0}
+.tabela{width:100%;border-collapse:collapse;font-size:13px}
+.tabela th,.tabela td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--linha);vertical-align:top}
+.tabela th{font-weight:600;color:var(--navy);background:#F8FAFC}
+.cap{color:var(--suave);font-size:12.5px;margin-top:8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
+  <symbol id="i-gavel" viewBox="0 0 24 24"><path d="M14 4l6 6-3 3-6-6zM9 9l6 6M4 20l7-7M3 21h9"/></symbol>
+</svg>
+
+<div class="pagina">
+  <header class="cab-doc">
+    <h1>Autenticação do leiloeiro · protótipo visual</h1>
+    <p>Telas do painel que o leiloeiro e a equipe dele abrem no navegador, em <b>painel.sblleiloes.com.br</b>. Só desenho e experiência: nada aqui funciona, valida ou envia.</p>
+    <div class="aviso-doc"><b>Importante:</b> arquivo estático (HTML e CSS, sem JavaScript). Campos, botões e links são apenas imagens. Os estados (foco, erro, carregamento) são mostrados lado a lado de propósito.</div>
+  </header>
+
+  <div class="fluxo" aria-label="Fluxo de navegação">
+    <span class="n">01 Login</span><i>→</i><span class="n">04 Esqueci minha senha</span><i>→</i><span class="n">05 Verifique seu e-mail</span><i>→</i><span class="n">06 Nova senha</span><i>→</i><span class="n">07 Senha redefinida</span><i>→</i><span class="n">01 Login</span>
+  </div>
+  <p class="cap">Variações: 02 senha incorreta · 03 acesso bloqueado · 08 link expirado · 09 folha de componentes e estados.</p>
+
+  <!-- ================= 01 LOGIN ================= -->
+  <div class="titulo-tela"><b>01</b><h2>Login do leiloeiro</h2><span>estado inicial, campos vazios</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Habilitações de arrematantes, com segurança e rastreabilidade.</h3><p class="sub">Aprove cadastros, confira documentos e exporte para a sua plataforma de leilão.</p></div>
+      <ul class="pontos">
+        <li><svg class="i"><use href="#i-shield"/></svg><div><b>Dados protegidos</b>Documentos cifrados e tratamento conforme a LGPD.</div></li>
+        <li><svg class="i"><use href="#i-doc"/></svg><div><b>Tudo registrado</b>Cada aprovação e acesso fica na trilha de auditoria.</div></li>
+        <li><svg class="i"><use href="#i-user"/></svg><div><b>Acesso restrito</b>Somente o leiloeiro e a equipe autorizada por ele.</div></li>
+      </ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card">
+        <h1>Entrar no painel</h1>
+        <p class="lead">Use o usuário e a senha fornecidos pelo leiloeiro responsável.</p>
+        <div class="campo"><label>Usuário ou e-mail</label>
+          <div class="entrada"><svg class="i"><use href="#i-user"/></svg><span class="v vazio">ex.: colodete.admin</span></div></div>
+        <div class="campo"><label>Senha</label>
+          <div class="entrada"><svg class="i"><use href="#i-lock"/></svg><span class="v vazio">Digite sua senha</span><span class="mostrar"><svg class="i p"><use href="#i-eye"/></svg>Mostrar</span></div></div>
+        <div class="linha-acoes"><a class="link">Esqueci minha senha</a></div>
+        <div class="btn primario off">Entrar</div>
+        <p class="cap centro" style="margin-top:12px">O botão fica ativo quando os dois campos estão preenchidos.</p>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 02 LOGIN ERRO ================= -->
+  <div class="titulo-tela"><b>02</b><h2>Login · senha incorreta</h2><span>campo marcado com ícone, texto e borda (nunca só cor)</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Habilitações de arrematantes, com segurança e rastreabilidade.</h3><p class="sub">Aprove cadastros, confira documentos e exporte para a sua plataforma de leilão.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-shield"/></svg><div><b>Dados protegidos</b>Documentos cifrados e tratamento conforme a LGPD.</div></li><li><svg class="i"><use href="#i-doc"/></svg><div><b>Tudo registrado</b>Cada aprovação e acesso fica na trilha de auditoria.</div></li><li><svg class="i"><use href="#i-user"/></svg><div><b>Acesso restrito</b>Somente o leiloeiro e a equipe autorizada por ele.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card">
+        <h1>Entrar no painel</h1>
+        <div class="alerta erro" role="alert"><svg class="i"><use href="#i-alert"/></svg><div><b>Não foi possível entrar</b>Usuário ou senha incorretos. Confira os dados e tente de novo. Após 5 tentativas erradas o acesso é bloqueado por 15 minutos.</div></div>
+        <div class="campo" style="margin-top:16px"><label>Usuário ou e-mail</label>
+          <div class="entrada erro" aria-invalid="true"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin</span></div></div>
+        <div class="campo"><label>Senha</label>
+          <div class="entrada erro" aria-invalid="true"><svg class="i"><use href="#i-lock"/></svg><span class="v">••••••••••</span><span class="mostrar"><svg class="i p"><use href="#i-eye"/></svg>Mostrar</span></div></div>
+        <div class="linha-acoes"><a class="link">Esqueci minha senha</a></div>
+        <div class="btn primario">Entrar</div>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 03 BLOQUEIO ================= -->
+  <div class="titulo-tela"><b>03</b><h2>Login · acesso bloqueado temporariamente</h2><span>depois de 5 erros seguidos; mesma mensagem para qualquer usuário</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Habilitações de arrematantes, com segurança e rastreabilidade.</h3><p class="sub">Aprove cadastros, confira documentos e exporte para a sua plataforma de leilão.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-shield"/></svg><div><b>Dados protegidos</b>Documentos cifrados e tratamento conforme a LGPD.</div></li><li><svg class="i"><use href="#i-doc"/></svg><div><b>Tudo registrado</b>Cada aprovação e acesso fica na trilha de auditoria.</div></li><li><svg class="i"><use href="#i-user"/></svg><div><b>Acesso restrito</b>Somente o leiloeiro e a equipe autorizada por ele.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card">
+        <h1>Entrar no painel</h1>
+        <div class="alerta aviso" role="alert"><svg class="i"><use href="#i-clock"/></svg><div><b>Acesso bloqueado por 15 minutos</b>Houve muitas tentativas seguidas. Aguarde e tente novamente, ou recupere a senha agora.</div></div>
+        <div class="campo" style="margin-top:16px"><label>Usuário ou e-mail</label>
+          <div class="entrada off"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin</span></div></div>
+        <div class="campo"><label>Senha</label>
+          <div class="entrada off"><svg class="i"><use href="#i-lock"/></svg><span class="v">Indisponível durante o bloqueio</span></div></div>
+        <div class="btn primario off">Entrar</div>
+        <div class="btn sec" style="margin-top:10px">Recuperar senha</div>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 04 RECUPERAR ================= -->
+  <div class="titulo-tela"><b>04</b><h2>Recuperar senha</h2><span>só o leiloeiro (dono da conta) recupera sozinho</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Recuperar o acesso leva menos de um minuto.</h3><p class="sub">Enviamos um link seguro para o e-mail cadastrado do leiloeiro.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-clock"/></svg><div><b>Link com validade curta</b>Expira em 30 minutos e só funciona uma vez.</div></li><li><svg class="i"><use href="#i-shield"/></svg><div><b>Sessões encerradas</b>Ao redefinir, os acessos abertos são desconectados.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card">
+        <div class="icone-grande azul"><svg class="i" style="width:28px;height:28px"><use href="#i-key"/></svg></div>
+        <h1>Recuperar senha</h1>
+        <p class="lead">Informe seu usuário ou e-mail. Se houver uma conta de leiloeiro, enviaremos o link de recuperação.</p>
+        <div class="campo"><label>Usuário ou e-mail</label>
+          <div class="entrada foco"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin<span class="cursor"></span></span></div></div>
+        <div class="btn primario">Enviar link de recuperação</div>
+        <div class="alerta info" style="margin-top:16px"><svg class="i"><use href="#i-info"/></svg><div><b>É operador da equipe?</b>Peça ao leiloeiro responsável para redefinir sua senha em Equipe.</div></div>
+        <div class="centro"><a class="voltar"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</a></div>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 05 VERIFIQUE E-MAIL ================= -->
+  <div class="titulo-tela"><b>05</b><h2>Verifique seu e-mail</h2><span>resposta igual exista ou não a conta (não revela quem tem cadastro)</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Recuperar o acesso leva menos de um minuto.</h3><p class="sub">Enviamos um link seguro para o e-mail cadastrado do leiloeiro.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-clock"/></svg><div><b>Link com validade curta</b>Expira em 30 minutos e só funciona uma vez.</div></li><li><svg class="i"><use href="#i-shield"/></svg><div><b>Sessões encerradas</b>Ao redefinir, os acessos abertos são desconectados.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card centro">
+        <div class="icone-grande verde" style="margin-left:auto;margin-right:auto"><svg class="i" style="width:28px;height:28px"><use href="#i-mail"/></svg></div>
+        <h1>Verifique seu e-mail</h1>
+        <p class="lead">Se existir uma conta com esse usuário, enviamos um link de recuperação para o e-mail cadastrado.</p>
+        <div class="email-box" style="text-align:left"><svg class="i"><use href="#i-mail"/></svg><div><b>c•••••@colodeteleiloes.com.br</b><span>Enviado agora · o link vale por 30 minutos</span></div></div>
+        <ol class="passos" style="text-align:left"><li><em>1</em>Abra o e-mail “Redefinição de senha do painel SBL”.</li><li><em>2</em>Clique em <b>Criar nova senha</b>.</li><li><em>3</em>Não achou? Confira a caixa de spam.</li></ol>
+        <div class="btn sec off">Reenviar e-mail em 0:42</div>
+        <p class="cap" style="margin-top:8px">Depois do contador, o botão vira <b>Reenviar e-mail</b>.</p>
+        <a class="voltar"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</a>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 06 NOVA SENHA ================= -->
+  <div class="titulo-tela"><b>06</b><h2>Criar nova senha</h2><span>aberta pelo link do e-mail</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Escolha uma senha forte e só sua.</h3><p class="sub">Não reutilize a senha de outros sites ou da plataforma de leilão.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-shield"/></svg><div><b>Você será desconectado</b>de todos os dispositivos após a troca.</div></li><li><svg class="i"><use href="#i-doc"/></svg><div><b>A troca fica registrada</b>na trilha de auditoria do painel.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card">
+        <h1>Criar nova senha</h1>
+        <p class="lead">Conta: <b>colodete.admin</b></p>
+        <div class="campo" style="margin-top:16px"><label>Nova senha</label>
+          <div class="entrada foco"><svg class="i"><use href="#i-lock"/></svg><span class="v">Colodete#2026Le<span class="cursor"></span></span><span class="mostrar"><svg class="i p"><use href="#i-eye"/></svg>Mostrar</span></div>
+          <div class="forca"><div class="barras n3" role="img" aria-label="Força da senha: boa, 3 de 4"><i></i><i></i><i></i><i></i></div><div class="forca-rot"><span>Força da senha</span><b>Boa</b></div></div>
+          <ul class="reqs">
+            <li class="sim"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>Pelo menos 12 caracteres<em>Atende</em></li>
+            <li class="sim"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>Letras maiúsculas e minúsculas<em>Atende</em></li>
+            <li class="sim"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>Pelo menos um número<em>Atende</em></li>
+            <li class="nao"><span class="c"></span>Diferente da senha anterior<em>Pendente</em></li>
+          </ul></div>
+        <div class="campo"><label>Confirmar nova senha</label>
+          <div class="entrada"><svg class="i"><use href="#i-lock"/></svg><span class="v">••••••••••••••</span><span class="mostrar"><svg class="i p"><use href="#i-eye"/></svg>Mostrar</span></div></div>
+        <div class="btn primario">Redefinir senha</div>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 07 SUCESSO ================= -->
+  <div class="titulo-tela"><b>07</b><h2>Senha redefinida</h2><span>confirmação e retorno ao login</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Tudo certo com a sua conta.</h3><p class="sub">Entre com a nova senha. Por segurança, os outros acessos foram encerrados.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-doc"/></svg><div><b>Registrado na auditoria</b>Troca de senha feita hoje às 14:32.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card centro">
+        <div class="icone-grande verde" style="margin-left:auto;margin-right:auto"><svg class="i" style="width:28px;height:28px"><use href="#i-check"/></svg></div>
+        <h1>Senha redefinida</h1>
+        <p class="lead">Sua nova senha já está valendo. Entre no painel para continuar.</p>
+        <div class="alerta ok" role="status" style="text-align:left"><svg class="i"><use href="#i-check"/></svg><div><b>Sucesso</b>Os demais dispositivos foram desconectados.</div></div>
+        <div class="btn primario">Ir para o login</div>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 08 LINK EXPIRADO ================= -->
+  <div class="titulo-tela"><b>08</b><h2>Link inválido ou expirado</h2><span>variação da tela 06</span></div>
+  <div class="frame">
+    <aside class="brand">
+      <div class="logo"><div class="sel"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h3>Links de recuperação duram pouco, de propósito.</h3><p class="sub">É uma proteção para que ninguém use um e-mail antigo para entrar na sua conta.</p></div>
+      <ul class="pontos"><li><svg class="i"><use href="#i-clock"/></svg><div><b>Validade de 30 minutos</b>e uso único.</div></li></ul>
+    </aside>
+    <main class="lado">
+      <div class="seguro"><svg class="i p"><use href="#i-lock"/></svg>Conexão segura · painel.sblleiloes.com.br</div>
+      <div class="card centro">
+        <div class="icone-grande ambar" style="margin-left:auto;margin-right:auto"><svg class="i" style="width:28px;height:28px"><use href="#i-clock"/></svg></div>
+        <h1>Este link não vale mais</h1>
+        <p class="lead">Ele expirou ou já foi usado. Peça um novo link para continuar.</p>
+        <div class="btn primario">Pedir novo link</div>
+        <a class="voltar"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</a>
+      </div>
+      <div class="rodape">© 2026 SBL · <a>Privacidade</a> · <a>Termos de uso</a> · <a>Suporte</a></div>
+    </main>
+  </div>
+
+  <!-- ================= 09 FOLHA DE COMPONENTES ================= -->
+  <div class="titulo-tela"><b>09</b><h2>Componentes e estados</h2><span>referência para a implementação</span></div>
+  <div class="folha">
+    <h3>Campo de texto</h3>
+    <div class="grade">
+      <div class="cel"><small>Vazio</small><div class="entrada"><svg class="i"><use href="#i-user"/></svg><span class="v vazio">ex.: colodete.admin</span></div></div>
+      <div class="cel"><small>Preenchido</small><div class="entrada"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin</span></div></div>
+      <div class="cel"><small>Hover</small><div class="entrada hover"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin</span></div></div>
+      <div class="cel"><small>Foco (anel de 3 px)</small><div class="entrada foco"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin<span class="cursor"></span></span></div></div>
+      <div class="cel"><small>Erro (ícone + texto + borda 2 px)</small><div class="entrada erro"><svg class="i"><use href="#i-user"/></svg><span class="v">co</span></div><div class="msg-campo erro"><svg class="i p"><use href="#i-alert"/></svg>Informe o usuário completo.</div></div>
+      <div class="cel"><small>Desabilitado</small><div class="entrada off"><svg class="i"><use href="#i-user"/></svg><span class="v">colodete.admin</span></div></div>
+    </div>
+    <h3>Campo de senha</h3>
+    <div class="grade">
+      <div class="cel"><small>Oculta</small><div class="entrada"><svg class="i"><use href="#i-lock"/></svg><span class="v">••••••••••</span><span class="mostrar"><svg class="i p"><use href="#i-eye"/></svg>Mostrar</span></div></div>
+      <div class="cel"><small>Visível</small><div class="entrada"><svg class="i"><use href="#i-lock"/></svg><span class="v">Colodete#2026</span><span class="mostrar"><svg class="i p"><use href="#i-eyeoff"/></svg>Ocultar</span></div></div>
+      <div class="cel"><small>Confirmação diferente</small><div class="entrada erro"><svg class="i"><use href="#i-lock"/></svg><span class="v">••••••••</span></div><div class="msg-campo erro"><svg class="i p"><use href="#i-alert"/></svg>As senhas não coincidem.</div></div>
+    </div>
+    <h3>Botões</h3>
+    <div class="grade" style="grid-template-columns:repeat(4,1fr)">
+      <div class="cel"><small>Primário</small><div class="btn primario">Entrar</div></div>
+      <div class="cel"><small>Hover</small><div class="btn primario hover">Entrar</div></div>
+      <div class="cel"><small>Foco</small><div class="btn primario foco">Entrar</div></div>
+      <div class="cel"><small>Carregando</small><div class="btn primario"><span class="spin"></span>Entrando…</div></div>
+      <div class="cel"><small>Desabilitado</small><div class="btn primario off">Entrar</div></div>
+      <div class="cel"><small>Secundário</small><div class="btn sec">Recuperar senha</div></div>
+      <div class="cel"><small>Secundário desabilitado</small><div class="btn sec off">Reenviar em 0:42</div></div>
+      <div class="cel"><small>Texto</small><div class="btn link"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</div></div>
+    </div>
+    <p class="cap">Altura 46 a 48 px (área de toque confortável). Estado de carregamento mantém a largura e desativa novo clique.</p>
+    <h3>Mensagens (nunca só cor: sempre ícone + título)</h3>
+    <div class="grade dois">
+      <div class="cel"><small>Erro</small><div class="alerta erro"><svg class="i"><use href="#i-alert"/></svg><div><b>Erro</b>Usuário ou senha incorretos.</div></div></div>
+      <div class="cel"><small>Sucesso</small><div class="alerta ok"><svg class="i"><use href="#i-check"/></svg><div><b>Sucesso</b>Link enviado para o e-mail cadastrado.</div></div></div>
+      <div class="cel"><small>Informação</small><div class="alerta info"><svg class="i"><use href="#i-info"/></svg><div><b>Informação</b>Operador? Peça ao leiloeiro para redefinir sua senha.</div></div></div>
+      <div class="cel"><small>Aviso</small><div class="alerta aviso"><svg class="i"><use href="#i-clock"/></svg><div><b>Aviso</b>Acesso bloqueado por 15 minutos.</div></div></div>
+    </div>
+    <h3>Força da senha</h3>
+    <div class="grade" style="grid-template-columns:repeat(4,1fr)">
+      <div class="cel"><small>Fraca</small><div class="barras n1"><i></i><i></i><i></i><i></i></div><div class="forca-rot"><span>Força da senha</span><b>Fraca</b></div></div>
+      <div class="cel"><small>Razoável</small><div class="barras n2"><i></i><i></i><i></i><i></i></div><div class="forca-rot"><span>Força da senha</span><b>Razoável</b></div></div>
+      <div class="cel"><small>Boa</small><div class="barras n3"><i></i><i></i><i></i><i></i></div><div class="forca-rot"><span>Força da senha</span><b>Boa</b></div></div>
+      <div class="cel"><small>Forte</small><div class="barras n4"><i></i><i></i><i></i><i></i></div><div class="forca-rot"><span>Força da senha</span><b>Forte</b></div></div>
+    </div>
+    <h3>Responsividade (adaptação, sem desenho extra agora)</h3>
+    <table class="tabela">
+      <tr><th>Largura</th><th>Layout</th></tr>
+      <tr><td>1200 px ou mais</td><td>Duas colunas: painel de marca (5/12) e formulário (7/12), como nas telas acima.</td></tr>
+      <tr><td>768 a 1199 px</td><td>Painel de marca vira faixa compacta no topo (logo e uma frase); card centralizado.</td></tr>
+      <tr><td>Abaixo de 768 px</td><td>Só o card em tela cheia, logo acima; pontos de confiança saem; campos e botões continuam com 46 a 48 px de altura.</td></tr>
+    </table>
+  </div>
+</div>
+</body>
+</html>
