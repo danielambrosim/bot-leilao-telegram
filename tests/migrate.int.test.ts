@@ -15,7 +15,8 @@ describe.skipIf(!url)('migrações + repositório (Postgres real)', () => {
 
   it('aplica do zero e é idempotente', async () => {
     await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-    expect(await migrate(pool)).toEqual(['001_init.sql', '002_publicacoes.sql', '003_dados_cadastrais.sql', '004_painel.sql', '005_dados_complementares.sql', '006_config_painel.sql', '007_senha_temporaria.sql', '008_indices_fk.sql', '009_usuario_recuperacao.sql']);
+    expect(await migrate(pool)).toEqual(['001_init.sql', '002_publicacoes.sql', '003_dados_cadastrais.sql', '004_painel.sql', '005_dados_complementares.sql', '006_config_painel.sql', '007_senha_temporaria.sql', '008_indices_fk.sql', '009_usuario_recuperacao.sql',
+      '010_operador_sem_email.sql']);
     expect(await migrate(pool)).toEqual([]);
   });
 

@@ -7,6 +7,9 @@ const PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
 export const SESSAO_HORAS = 8;
 export const MAX_FALHAS = 5;
+/** Erros somados de IPs diferentes que bloqueiam a conta inteira (exige vários IPs, ao contrário do limite por IP) */
+export const MAX_FALHAS_GLOBAL = 20;
+export const SENHA_TEMP_DIAS = 7;
 export const BLOQUEIO_MIN = 15;
 export const RECUPERACAO_MIN = 30;
 
@@ -39,7 +42,8 @@ export interface Operador {
   leiloeiro_id: number;
   leiloeiro_nome: string;
   leiloeiro_slug: string;
-  email: string;
+  email: string | null;
+  usuario: string | null;
   papel: 'dono' | 'operador';
   nome: string | null;
   /** Senha gerada por outra pessoa: precisa trocar antes de usar o painel */
@@ -52,7 +56,7 @@ export type ResultadoLogin =
 
 const SELECT_OPERADOR = `
   SELECT o.id::int AS id, o.leiloeiro_id::int AS leiloeiro_id, l.nome AS leiloeiro_nome, l.slug AS leiloeiro_slug,
-         o.email::text AS email, o.papel, o.nome, o.senha_temporaria
+         o.email::text AS email, o.usuario::text AS usuario, o.papel, o.nome, o.senha_temporaria
     FROM operadores o JOIN leiloeiros l ON l.id = o.leiloeiro_id`;
 
 export function createAuthPainel(pool: Pool) {
@@ -67,16 +71,30 @@ export function createAuthPainel(pool: Pool) {
   }
 
   /** Conta uma senha errada (login ou troca de senha). Incremento atômico: tentativas em paralelo não passam do limite. */
-  async function registrarFalha(operadorId: number): Promise<boolean> {
+  async function registrarFalha(operadorId: number, limite = MAX_FALHAS): Promise<boolean> {
     const { rows } = await pool.query<{ bloqueou: boolean }>(
       `UPDATE operadores SET
          tentativas_falhas = CASE WHEN tentativas_falhas + 1 >= $2 THEN 0 ELSE tentativas_falhas + 1 END,
          bloqueado_ate = CASE WHEN tentativas_falhas + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE bloqueado_ate END
        WHERE id = $1
        RETURNING coalesce(bloqueado_ate > now(), false) AS bloqueou`,
-      [operadorId, MAX_FALHAS, BLOQUEIO_MIN],
+      [operadorId, limite, BLOQUEIO_MIN],
     );
     return !!rows[0]?.bloqueou;
+  }
+
+  /** Erro de senha no login: conta por IP (bloqueia só quem errou) e soma na conta (limite bem maior) */
+  async function registrarFalhaLogin(operadorId: number, ip: string): Promise<boolean> {
+    const { rows } = await pool.query<{ bloqueou: boolean }>(
+      `INSERT INTO login_falhas (operador_id, ip, falhas) VALUES ($1, $2, 1)
+       ON CONFLICT (operador_id, ip) DO UPDATE SET
+         falhas = CASE WHEN login_falhas.falhas + 1 >= $3 THEN 0 ELSE login_falhas.falhas + 1 END,
+         bloqueado_ate = CASE WHEN login_falhas.falhas + 1 >= $3 THEN now() + make_interval(mins => $4) ELSE login_falhas.bloqueado_ate END
+       RETURNING coalesce(bloqueado_ate > now(), false) AS bloqueou`,
+      [operadorId, ip, MAX_FALHAS, BLOQUEIO_MIN],
+    );
+    const global = await registrarFalha(operadorId, MAX_FALHAS_GLOBAL);
+    return !!rows[0]?.bloqueou || global;
   }
 
   return {
@@ -84,13 +102,16 @@ export function createAuthPainel(pool: Pool) {
 
     async login(identificador: string, senha: string, ip?: string): Promise<ResultadoLogin> {
       const { rows } = await pool.query<{
-        id: number; leiloeiro_id: number; senha_hash: string; tentativas_falhas: number; bloqueado: boolean; ativo: boolean;
+        id: number; leiloeiro_id: number; senha_hash: string; tentativas_falhas: number; bloqueado: boolean; ativo: boolean; expirada: boolean;
       }>(
         `SELECT o.id::int AS id, o.leiloeiro_id::int AS leiloeiro_id, o.senha_hash, o.tentativas_falhas,
-                coalesce(o.bloqueado_ate > now(), false) AS bloqueado, (o.ativo AND l.ativo) AS ativo
+                coalesce(o.bloqueado_ate > now(), false) OR coalesce(f.bloqueado_ate > now(), false) AS bloqueado,
+                (o.ativo AND l.ativo) AS ativo,
+                (o.senha_temporaria AND coalesce(o.senha_temporaria_expira_em < now(), false)) AS expirada
            FROM operadores o JOIN leiloeiros l ON l.id = o.leiloeiro_id
+           LEFT JOIN login_falhas f ON f.operador_id = o.id AND f.ip = $2
           WHERE o.email = $1 OR o.usuario = $1`,
-        [identificador.trim().toLowerCase()],
+        [identificador.trim().toLowerCase(), ip ?? ''],
       );
       const op = rows[0];
       // Sempre roda o scrypt (conta inexistente, inativa ou bloqueada): o tempo de resposta não revela nada
@@ -99,9 +120,14 @@ export function createAuthPainel(pool: Pool) {
       if (op.bloqueado) return { ok: false, motivo: 'bloqueado' };
 
       if (!senhaConfere) {
-        const bloqueou = await registrarFalha(op.id);
+        const bloqueou = await registrarFalhaLogin(op.id, ip ?? '');
         await auditar(op.id, op.leiloeiro_id, 'painel.login_falhou', { ip, bloqueou });
         return { ok: false, motivo: bloqueou ? 'bloqueado' : 'invalido' };
+      }
+      // Senha temporária vencida: acerta a senha, mas só entra depois que o responsável gerar outra ("Nova senha")
+      if (op.expirada) {
+        await auditar(op.id, op.leiloeiro_id, 'painel.login_senha_expirada', { ip });
+        return { ok: false, motivo: 'invalido' };
       }
 
       // Zera o contador só se a conta não foi bloqueada por outra tentativa simultânea
@@ -111,6 +137,7 @@ export function createAuthPainel(pool: Pool) {
         [op.id],
       );
       if (!liberado) return { ok: false, motivo: 'bloqueado' };
+      await pool.query('DELETE FROM login_falhas WHERE operador_id = $1 AND ip = $2', [op.id, ip ?? '']);
       const token = randomBytes(32).toString('base64url');
       await pool.query(
         `INSERT INTO sessoes_painel (token_hash, operador_id, expira_em) VALUES ($1, $2, now() + make_interval(hours => $3))`,
@@ -214,6 +241,7 @@ export function createAuthPainel(pool: Pool) {
         [r.operador_id, await hashSenha(nova)],
       );
       await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1', [r.operador_id]);
+      await pool.query('DELETE FROM login_falhas WHERE operador_id = $1', [r.operador_id]);
       await auditar(r.operador_id, r.leiloeiro_id, 'painel.senha_redefinida');
       return { ok: true };
     },
@@ -225,14 +253,16 @@ export function createAuthPainel(pool: Pool) {
     async criarOperador(leiloeiroSlug: string, email: string, senha: string, papel: 'dono' | 'operador' = 'dono', temporaria = false, usuario?: string) {
       if (!senhaForte(senha)) throw new Error('Senha fraca: mínimo 12 caracteres, com letras e números');
       const { rows } = await pool.query<{ id: number }>(
-        `INSERT INTO operadores (leiloeiro_id, email, senha_hash, papel, senha_temporaria, usuario)
-         SELECT id, $2, $3, $4, $5, $6 FROM leiloeiros WHERE slug = $1
+        `INSERT INTO operadores (leiloeiro_id, email, senha_hash, papel, senha_temporaria, usuario, senha_temporaria_expira_em)
+         SELECT id, $2, $3, $4, $5, $6, CASE WHEN $5::boolean THEN now() + make_interval(days => $7) END FROM leiloeiros WHERE slug = $1
          ON CONFLICT (email) DO UPDATE SET senha_hash = EXCLUDED.senha_hash, senha_temporaria = EXCLUDED.senha_temporaria,
+           senha_temporaria_expira_em = EXCLUDED.senha_temporaria_expira_em,
            tentativas_falhas = 0, bloqueado_ate = NULL, ativo = true, usuario = coalesce(EXCLUDED.usuario, operadores.usuario)
          RETURNING id::int AS id`,
-        [leiloeiroSlug, email.trim().toLowerCase(), await hashSenha(senha), papel, temporaria, usuario?.trim().toLowerCase() ?? null],
+        [leiloeiroSlug, email.trim().toLowerCase(), await hashSenha(senha), papel, temporaria, usuario?.trim().toLowerCase() ?? null, SENHA_TEMP_DIAS],
       );
       if (!rows[0]) throw new Error(`Leiloeiro "${leiloeiroSlug}" não encontrado`);
+      await pool.query('DELETE FROM login_falhas WHERE operador_id = $1', [rows[0].id]);
       return rows[0].id;
     },
   };

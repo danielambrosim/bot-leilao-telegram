@@ -90,7 +90,7 @@ function descreverAtividade(a) {
     'config.termo_publicado': [`Termo de aceite publicado (versão ${d.versao}) por ${quem}`, ''],
     'config.dados_alterados': [`Dados do leiloeiro alterados por ${quem}`, ''],
     'config.privacidade_alterada': [`Privacidade (encarregado) alterada por ${quem}`, ''],
-    'equipe.convidado': [`${quem} deu acesso a ${d.email} (${d.papel === 'dono' ? 'responsável' : 'operador'})`, ''],
+    'equipe.convidado': [`${quem} deu acesso a ${d.email || d.usuario} (${d.papel === 'dono' ? 'responsável' : 'operador'})`, ''],
     'equipe.alterado': [`${quem} alterou o acesso de um membro da equipe`, ''],
     'painel.login': [`${quem} entrou no painel`, ''],
     'painel.login_falhou': [`Tentativa de login com senha errada${d.bloqueou ? ' (acesso bloqueado 15 min)' : ''}: ${quem}`, 'erro'],
@@ -483,11 +483,11 @@ async function paginaConfigEquipe(alvo) {
       acoes.push(el('button', { type: 'button', class: 'btn secundario pequeno', onclick: () => alterar(p.id, { ativo: !p.ativo }, p.ativo ? 'Acesso desativado.' : 'Acesso reativado.') }, p.ativo ? 'Desativar' : 'Reativar'));
       if (p.ativo) {
         acoes.push(el('button', { type: 'button', class: 'btn secundario pequeno', onclick: () => alterar(p.id, { papel: p.papel === 'dono' ? 'operador' : 'dono' }, 'Papel alterado.') }, p.papel === 'dono' ? 'Tornar operador' : 'Tornar responsável'));
-        acoes.push(el('button', { type: 'button', class: 'btn secundario pequeno', onclick: () => alterar(p.id, { redefinirSenha: true }, null, p.email) }, 'Nova senha'));
+        acoes.push(el('button', { type: 'button', class: 'btn secundario pequeno', onclick: () => alterar(p.id, { redefinirSenha: true }, null, p.email || p.usuario) }, 'Nova senha'));
       }
     }
     return el('tr', {},
-      el('td', {}, el('strong', {}, p.nome || p.email), el('div', { class: 'suave', style: 'font-size:12px' }, p.email), p.id === eu ? el('span', { class: 'etiqueta neutro' }, 'você') : null),
+      el('td', {}, el('strong', {}, p.nome || p.email || p.usuario), el('div', { class: 'suave', style: 'font-size:12px' }, p.email || `usuário: ${p.usuario}`), p.id === eu ? el('span', { class: 'etiqueta neutro' }, 'você') : null),
       el('td', {}, p.papel === 'dono' ? 'Responsável' : 'Operador'),
       el('td', { class: 'mono' }, p.ultimo_acesso ? fmtData(p.ultimo_acesso) : 'nunca'),
       el('td', {}, !p.ativo ? el('span', { class: 'etiqueta erro' }, 'Desativado') : p.bloqueado ? el('span', { class: 'etiqueta alerta' }, 'Bloqueado 15 min') : el('span', { class: 'etiqueta ok' }, 'Ativo')),
@@ -505,13 +505,15 @@ async function paginaConfigEquipe(alvo) {
   const form = el('form', { class: 'form', onsubmit: async (ev) => {
     ev.preventDefault();
     try {
-      const email = $('#n-email').value;
-      const r = await enviar('/equipe', 'POST', { nome: $('#n-nome').value, email, papel: $('#n-papel').value });
-      await navegar(); mostrarSenhaDepois(email, r.senha);
+      const email = $('#n-email').value.trim();
+      const usuario = $('#n-usuario').value.trim();
+      const r = await enviar('/equipe', 'POST', { nome: $('#n-nome').value, email: email || null, usuario: usuario || null, papel: $('#n-papel').value });
+      await navegar(); mostrarSenhaDepois(email || usuario, r.senha);
     } catch (e) { toast(e.message); }
   } },
     el('div', { class: 'form-campo' }, el('label', { for: 'n-nome' }, 'Nome'), el('input', { id: 'n-nome', type: 'text', required: true, maxlength: 120 })),
-    el('div', { class: 'form-campo' }, el('label', { for: 'n-email' }, 'E-mail'), el('input', { id: 'n-email', type: 'email', required: true, maxlength: 254 })),
+    el('div', { class: 'form-campo' }, el('label', { for: 'n-email' }, 'E-mail (opcional)'), el('input', { id: 'n-email', type: 'email', maxlength: 254 })),
+    el('div', { class: 'form-campo' }, el('label', { for: 'n-usuario' }, 'Usuário (se não tiver e-mail)'), el('input', { id: 'n-usuario', type: 'text', maxlength: 32, autocomplete: 'off', placeholder: 'nome.empresa' })),
     el('div', { class: 'form-campo' }, el('label', { for: 'n-papel' }, 'Papel'), el('select', { id: 'n-papel' }, el('option', { value: 'operador' }, 'Operador'), el('option', { value: 'dono' }, 'Responsável'))),
     el('div', { class: 'form-campo', style: 'justify-content:flex-end' }, el('button', { type: 'submit', class: 'btn primario' }, 'Dar acesso')));
 
@@ -520,7 +522,7 @@ async function paginaConfigEquipe(alvo) {
       el('thead', {}, el('tr', {}, ['Pessoa', 'Papel', 'Último acesso', 'Situação', ''].map((h) => el('th', { scope: 'col' }, h)))),
       el('tbody', {}, linhas))),
       el('p', { class: 'suave', style: 'margin:0;padding:14px 20px;font-size:12px;border-top:1px solid var(--linha-2)' },
-        'Responsável: altera configurações, termo e equipe. Operador: analisa, aprova, recusa e exporta. Cada pessoa tem login próprio; o acesso bloqueia por 15 min após 5 senhas erradas.')),
+        'Responsável: altera configurações, termo e equipe. Operador: analisa, aprova, recusa e exporta. Cada pessoa tem login próprio; 5 senhas erradas bloqueiam por 15 min o computador de quem errou. Quem não tem e-mail entra só com o usuário; a senha temporária vale por 7 dias.')),
     ehDono() ? cartao('Dar acesso a uma pessoa', null, el('div', { class: 'cartao-corpo' }, form)) : '');
 }
 let senhaPendente = null;
@@ -606,8 +608,8 @@ async function iniciar() {
     }
     $('#tela-senha').hidden = true;
     $('#nome-leiloeiro').textContent = operador.leiloeiro_nome;
-    $('#usuario-nome').textContent = operador.nome || operador.email;
-    $('#usuario-detalhe').textContent = `${operador.papel === 'dono' ? 'Responsável' : 'Operador'} · ${operador.email}`;
+    $('#usuario-nome').textContent = operador.nome || operador.email || operador.usuario;
+    $('#usuario-detalhe').textContent = `${operador.papel === 'dono' ? 'Responsável' : 'Operador'} · ${operador.email || operador.usuario}`;
     $('#tela-login').hidden = true;
     $('#tela-app').hidden = false;
     await navegar();

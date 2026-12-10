@@ -362,7 +362,7 @@ export function createPainelRouter(deps: PainelDeps): Router {
     }));
 
     api.get('/equipe', exigirLogin, async (req: ReqOp, res) => res.json({ itens: await g.equipe(op(req).leiloeiro_id), eu: op(req).id }));
-    api.post('/equipe', exigirLogin, exigirDono, tratar(async (req: ReqOp, res) => {
+    api.post('/equipe', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }), exigirLogin, exigirDono, tratar(async (req: ReqOp, res) => {
       res.json(await g.convidar(op(req).leiloeiro_id, op(req).id, req.body ?? {}));
     }));
     api.patch('/equipe/:id', exigirLogin, exigirDono, tratar(async (req: ReqOp, res) => {

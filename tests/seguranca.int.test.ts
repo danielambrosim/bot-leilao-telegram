@@ -79,7 +79,9 @@ describe.skipIf(!url)('correções da auditoria (Postgres real)', () => {
 
   it('login: tentativas em paralelo não passam do limite; senha certa depois é recusada', async () => {
     await Promise.all(Array.from({ length: 12 }, (_, i) => logar('op@x.test', `errada-${i}-abcdef`)));
-    const { rows } = await pool.query(`SELECT bloqueado_ate > now() AS bloqueado FROM operadores WHERE email = 'op@x.test'`);
+    // o bloqueio é por conta + IP: quem errou fica bloqueado, sem trancar a conta para os outros IPs
+    const { rows } = await pool.query(`SELECT f.bloqueado_ate > now() AS bloqueado FROM login_falhas f JOIN operadores o ON o.id = f.operador_id WHERE o.email = 'op@x.test'`);
+    expect(rows).toHaveLength(1);
     expect(rows[0].bloqueado).toBe(true);
     const { r } = await logar('op@x.test');
     expect(r.status).toBe(401);
