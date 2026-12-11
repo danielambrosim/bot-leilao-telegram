@@ -12,6 +12,8 @@ export const MAX_FALHAS_GLOBAL = 20;
 export const SENHA_TEMP_DIAS = 7;
 export const BLOQUEIO_MIN = 15;
 export const RECUPERACAO_MIN = 30;
+/** Segundos mínimos entre dois pedidos de link para a mesma conta (a tela libera o reenvio em 60 s) */
+export const RECUPERACAO_ESPERA_S = 45;
 
 /** Hash de senha com scrypt (nativo do Node). Formato: scrypt$N$r$p$salt$hash */
 export async function hashSenha(senha: string): Promise<string> {
@@ -200,8 +202,15 @@ export function createAuthPainel(pool: Pool) {
       );
       const op = rows[0];
       if (!op) return null;
+      // Pedido recente (ainda não usado): não gera nem envia outro. Evita encher a caixa do dono de e-mails e
+      // impede que spam de pedidos fique invalidando o link que ele acabou de receber.
+      const { rowCount: recente } = await pool.query(
+        `SELECT 1 FROM recuperacoes_senha WHERE operador_id = $1 AND usado_em IS NULL AND criado_em > now() - make_interval(secs => $2)`,
+        [op.id, RECUPERACAO_ESPERA_S],
+      );
+      if (recente) return null;
       const token = randomBytes(32).toString('base64url');
-      // Um pedido novo invalida o anterior ainda não usado
+      // Um pedido novo (depois da espera) invalida o anterior ainda não usado
       await pool.query('UPDATE recuperacoes_senha SET usado_em = now() WHERE operador_id = $1 AND usado_em IS NULL', [op.id]);
       await pool.query(
         'INSERT INTO recuperacoes_senha (token_hash, operador_id, expira_em) VALUES ($1, $2, now() + make_interval(mins => $3))',
