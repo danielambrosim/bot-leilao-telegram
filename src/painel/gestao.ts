@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
-import { hashSenha } from './auth';
+import { hashSenha, SENHA_TEMP_DIAS } from './auth';
 
 /**
  * Consultas e alterações das telas de Visão geral, Auditoria, Editais e Configuração.
@@ -45,6 +45,13 @@ function texto(v: unknown, campo: string, min: number, max: number, opcional = f
   if (t.length < min || t.length > max || /[<>]/.test(t)) throw new ValidacaoError(`${campo} deve ter entre ${min} e ${max} caracteres`);
   return t;
 }
+/** Usuário de acesso: 3 a 32 caracteres, só letras minúsculas, números, ponto, hífen e sublinhado (nunca tem @) */
+function usuario(v: unknown): string | null {
+  const t = texto(v, 'Usuário', 3, 32, true)?.toLowerCase() ?? null;
+  if (t && !/^[a-z0-9._-]{3,32}$/.test(t)) throw new ValidacaoError('Usuário inválido: use 3 a 32 letras minúsculas, números, ponto, hífen ou sublinhado');
+  return t;
+}
+
 function email(v: unknown, campo: string, opcional = true): string | null {
   const t = texto(v, campo, 5, 254, opcional);
   if (t && !emailValido(t)) throw new ValidacaoError(`${campo} inválido`);
@@ -190,10 +197,10 @@ export function createGestaoRepo(pool: Pool) {
 
     async equipe(leiloeiroId: number) {
       const { rows } = await pool.query(
-        `SELECT o.id::int AS id, o.nome, o.email::text AS email, o.papel, o.ativo,
+        `SELECT o.id::int AS id, o.nome, o.email::text AS email, o.usuario::text AS usuario, o.papel, o.ativo,
                 coalesce(o.bloqueado_ate > now(), false) AS bloqueado,
                 (SELECT max(em) FROM auditoria au WHERE au.ator_tipo = 'operador' AND au.ator_id = o.id AND au.acao = 'painel.login') AS ultimo_acesso
-           FROM operadores o WHERE o.leiloeiro_id = $1 ORDER BY o.ativo DESC, o.papel, o.email`,
+           FROM operadores o WHERE o.leiloeiro_id = $1 ORDER BY o.ativo DESC, o.papel, coalesce(o.email, o.usuario)`,
         [leiloeiroId],
       );
       return rows;
@@ -202,16 +209,28 @@ export function createGestaoRepo(pool: Pool) {
     /** Convida pessoa: cria login com senha temporária (mostrada uma única vez para quem convidou). */
     async convidar(leiloeiroId: number, operadorId: number, body: Record<string, unknown>) {
       const nome = texto(body.nome, 'Nome', 2, 120)!;
-      const e = email(body.email, 'E-mail', false)!;
+      const e = email(body.email, 'E-mail', true);
+      const u = usuario(body.usuario);
       const papel = body.papel === 'dono' ? 'dono' : 'operador';
+      if (!e && !u) throw new ValidacaoError('Informe o e-mail ou o usuário de acesso');
+      if (papel === 'dono' && !e) throw new ValidacaoError('O responsável precisa de e-mail (é por ele que recupera a senha)');
       const senha = `${randomBytes(9).toString('base64url')}-${(randomBytes(2).readUInt16BE(0) % 900) + 100}`;
+      // Usuário de quem foi desativado nesta empresa é liberado (ex.: a pessoa saiu e outra assume o nome)
+      if (u) {
+        await pool.query(
+          `UPDATE operadores SET usuario = left(usuario::text, 32 - length('.off' || id)) || '.off' || id
+            WHERE usuario = $1 AND NOT ativo AND leiloeiro_id = $2`,
+          [u, leiloeiroId],
+        );
+      }
       const { rows } = await pool.query(
-        `INSERT INTO operadores (leiloeiro_id, nome, email, senha_hash, papel, senha_temporaria) VALUES ($1, $2, $3, $4, $5, true)
-         ON CONFLICT (email) DO NOTHING RETURNING id::int AS id`,
-        [leiloeiroId, nome, e, await hashSenha(senha), papel],
+        `INSERT INTO operadores (leiloeiro_id, nome, email, usuario, senha_hash, papel, senha_temporaria, senha_temporaria_expira_em)
+         VALUES ($1, $2, $3, $4, $5, $6, true, now() + make_interval(days => $7)) ON CONFLICT DO NOTHING RETURNING id::int AS id`,
+        [leiloeiroId, nome, e, u, await hashSenha(senha), papel, SENHA_TEMP_DIAS],
       );
-      if (!rows[0]) throw new ValidacaoError('Este e-mail já tem acesso a um painel');
-      await auditar(pool, operadorId, leiloeiroId, 'equipe.convidado', { email: e, papel });
+      // Mensagem única (não diz se foi o e-mail ou o usuário que já existe, nem em qual empresa)
+      if (!rows[0]) throw new ValidacaoError('Este e-mail ou usuário já está em uso. Escolha outro (sugestão: nome.empresa)');
+      await auditar(pool, operadorId, leiloeiroId, 'equipe.convidado', { email: e, usuario: u, papel });
       return { id: rows[0].id, senha };
     },
 
@@ -220,17 +239,23 @@ export function createGestaoRepo(pool: Pool) {
       const papel = body.papel === 'dono' || body.papel === 'operador' ? body.papel : null;
       const ativo = typeof body.ativo === 'boolean' ? body.ativo : null;
       const redefinir = body.redefinirSenha === true;
+      if (papel === 'dono') {
+        const { rows: alvo } = await pool.query('SELECT email FROM operadores WHERE id = $1 AND leiloeiro_id = $2', [alvoId, leiloeiroId]);
+        if (alvo[0] && !alvo[0].email) throw new ValidacaoError('Esta pessoa não tem e-mail. Cadastre um e-mail antes de torná-la responsável');
+      }
       const senha = redefinir ? `${randomBytes(9).toString('base64url')}-${(randomBytes(2).readUInt16BE(0) % 900) + 100}` : null;
       const { rowCount } = await pool.query(
         `UPDATE operadores SET papel = coalesce($3, papel), ativo = coalesce($4, ativo),
                 senha_hash = coalesce($5, senha_hash),
                 senha_temporaria = CASE WHEN $5 IS NULL THEN senha_temporaria ELSE true END,
+                senha_temporaria_expira_em = CASE WHEN $5 IS NULL THEN senha_temporaria_expira_em ELSE now() + make_interval(days => $6) END,
                 tentativas_falhas = CASE WHEN $5 IS NULL THEN tentativas_falhas ELSE 0 END,
                 bloqueado_ate = CASE WHEN $5 IS NULL THEN bloqueado_ate ELSE NULL END
           WHERE id = $2 AND leiloeiro_id = $1`,
-        [leiloeiroId, alvoId, papel, ativo, senha ? await hashSenha(senha) : null],
+        [leiloeiroId, alvoId, papel, ativo, senha ? await hashSenha(senha) : null, SENHA_TEMP_DIAS],
       );
       if (!rowCount) throw new ValidacaoError('Pessoa não encontrada');
+      if (redefinir) await pool.query('DELETE FROM login_falhas WHERE operador_id = $1', [alvoId]);
       // Desativar, trocar papel ou gerar nova senha derruba as sessões abertas do alvo (senha antiga deixa de valer na hora)
       if (ativo === false || papel || redefinir) await pool.query('DELETE FROM sessoes_painel WHERE operador_id = $1', [alvoId]);
       await auditar(pool, operadorId, leiloeiroId, 'equipe.alterado', { alvo: alvoId, papel, ativo, redefiniuSenha: redefinir });

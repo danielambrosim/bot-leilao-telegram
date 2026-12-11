@@ -124,7 +124,7 @@ describe.skipIf(!url)('gestão do painel: visão geral, configuração, equipe (
     const novo = await logar('carlos@colodete.test', c.body.senha);
     expect((await novo.get('/painel/api/me')).body.operador).toMatchObject({ nome: 'Carlos', papel: 'operador' });
 
-    expect((await dono.post('/painel/api/equipe').set(H).send({ nome: 'Dup', email: 'dono@outro.test' })).body.mensagem).toMatch(/já tem acesso/);
+    expect((await dono.post('/painel/api/equipe').set(H).send({ nome: 'Dup', email: 'dono@outro.test' })).body.mensagem).toMatch(/já está em uso/);
     expect((await dono.patch(`/painel/api/equipe/${c.body.id}`).set(H).send({ ativo: false })).status).toBe(200);
     expect((await novo.get('/painel/api/me')).status).toBe(401);
 

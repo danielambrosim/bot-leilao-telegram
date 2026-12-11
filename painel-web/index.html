@@ -6,24 +6,119 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Painel do leiloeiro</title>
   <link rel="stylesheet" href="/painel/static/app.css">
+  <link rel="stylesheet" href="/painel/static/auth.css">
   <script src="/painel/static/app.js" defer></script>
+  <script src="/painel/static/auth.js" defer></script>
 </head>
 <body>
-  <!-- Login -->
-  <main id="tela-login" class="login" hidden>
-    <form id="form-login" class="login-card" autocomplete="on">
-      <div class="marca">
-        <div class="marca-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3l7 7-3 3-7-7z"/><path d="M11 6L5 12"/><path d="M9.5 14.5L4 20"/><path d="M3 21h9"/></svg></div>
-        <div><strong>Painel do leiloeiro</strong><span>Habilitação digital de arrematantes</span></div>
-      </div>
-      <label for="login-email">E-mail</label>
-      <input id="login-email" type="email" autocomplete="username" required maxlength="254">
-      <label for="login-senha">Senha</label>
-      <input id="login-senha" type="password" autocomplete="current-password" required maxlength="200">
-      <p id="login-erro" class="alerta erro" role="alert" hidden></p>
-      <button class="btn primario" type="submit">Entrar</button>
-    </form>
-  </main>
+  <svg width="0" height="0" class="so-leitor" aria-hidden="true">
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol>
+    <symbol id="i-tick" viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
+    <symbol id="i-gavel" viewBox="0 0 24 24"><path d="M14 4l6 6-3 3-6-6zM9 9l6 6M4 20l7-7M3 21h9"/></symbol>
+  </svg>
+
+  <!-- Autenticação: login, recuperar senha, e-mail enviado, nova senha, sucesso, link expirado -->
+  <div id="tela-login" class="auth" hidden>
+    <aside class="a-brand">
+      <div class="a-logo"><div class="a-selo"><svg class="i"><use href="#i-gavel"/></svg></div><div><strong>SBL</strong><small>Sistema de Bot para Leiloeiros</small></div></div>
+      <div><h2>Habilitações de arrematantes, com segurança e rastreabilidade.</h2><p class="a-sub">Aprove cadastros, confira documentos e exporte para a sua plataforma de leilão.</p></div>
+      <ul class="a-pontos">
+        <li><svg class="i"><use href="#i-shield"/></svg><div><b>Dados protegidos</b>Documentos cifrados e tratamento conforme a LGPD.</div></li>
+        <li><svg class="i"><use href="#i-doc"/></svg><div><b>Tudo registrado</b>Cada aprovação e acesso fica na trilha de auditoria.</div></li>
+        <li><svg class="i"><use href="#i-user"/></svg><div><b>Acesso restrito</b>Somente o leiloeiro e a equipe autorizada por ele.</div></li>
+      </ul>
+    </aside>
+    <main class="a-lado">
+      <div class="a-seguro"><svg class="i p"><use href="#i-lock"/></svg><span id="a-ambiente">Conexão segura</span></div>
+
+      <!-- 01 Login -->
+      <form id="form-login" class="a-card" data-vista="login" autocomplete="on" novalidate>
+        <h1>Entrar no painel</h1>
+        <p class="a-lead">Use o usuário e a senha fornecidos pelo leiloeiro responsável.</p>
+        <div id="login-erro" class="a-alerta erro" role="alert" hidden><svg class="i"><use href="#i-alert"/></svg><div><b>Não foi possível entrar</b><span id="login-erro-texto"></span></div></div>
+        <div class="a-campo"><label for="login-usuario">Usuário ou e-mail</label>
+          <div class="a-entrada"><svg class="i"><use href="#i-user"/></svg><input id="login-usuario" type="text" autocomplete="username" required maxlength="254" placeholder="ex.: colodete.admin" autocapitalize="none" spellcheck="false"></div></div>
+        <div class="a-campo"><label for="login-senha">Senha</label>
+          <div class="a-entrada"><svg class="i"><use href="#i-lock"/></svg><input id="login-senha" type="password" autocomplete="current-password" required maxlength="200" placeholder="Digite sua senha"><button type="button" class="a-mostrar" data-mostrar="login-senha" aria-pressed="false"><svg class="i p"><use href="#i-eye"/></svg><span>Mostrar</span></button></div></div>
+        <div class="a-acoes"><button type="button" class="a-link" data-ir="recuperar">Esqueci minha senha</button></div>
+        <button id="btn-entrar" class="a-btn primario" type="submit" disabled>Entrar</button>
+      </form>
+
+      <!-- 04 Recuperar senha -->
+      <form id="form-recuperar" class="a-card" data-vista="recuperar" novalidate hidden>
+        <div class="a-icone azul"><svg class="i"><use href="#i-key"/></svg></div>
+        <h1>Recuperar senha</h1>
+        <p class="a-lead">Informe seu usuário ou e-mail. Se houver uma conta de leiloeiro, enviaremos o link de recuperação.</p>
+        <div id="recuperar-erro" class="a-alerta erro" role="alert" hidden><svg class="i"><use href="#i-alert"/></svg><div><b>Não foi possível enviar</b><span id="recuperar-erro-texto"></span></div></div>
+        <div class="a-campo"><label for="recuperar-usuario">Usuário ou e-mail</label>
+          <div class="a-entrada"><svg class="i"><use href="#i-user"/></svg><input id="recuperar-usuario" type="text" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false"></div></div>
+        <button id="btn-recuperar" class="a-btn primario" type="submit" disabled>Enviar link de recuperação</button>
+        <div class="a-alerta info"><svg class="i"><use href="#i-info"/></svg><div><b>É operador da equipe?</b>Peça ao leiloeiro responsável para redefinir sua senha em Equipe.</div></div>
+        <div class="a-centro"><button type="button" class="a-voltar" data-ir="login"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</button></div>
+      </form>
+
+      <!-- 05 Verifique seu e-mail -->
+      <section class="a-card a-centro" data-vista="enviado" hidden>
+        <div class="a-icone verde"><svg class="i"><use href="#i-mail"/></svg></div>
+        <h1>Verifique seu e-mail</h1>
+        <p class="a-lead">Se existir uma conta de leiloeiro com esse usuário, enviamos um link de recuperação para o e-mail cadastrado. O link vale por 30 minutos.</p>
+        <ol class="a-passos"><li><em>1</em>Abra o e-mail “Redefinição de senha do painel SBL”.</li><li><em>2</em>Clique em <b>Criar nova senha</b>.</li><li><em>3</em>Não achou? Confira a caixa de spam.</li></ol>
+        <button id="btn-reenviar" type="button" class="a-btn sec" disabled>Reenviar e-mail</button>
+        <button type="button" class="a-voltar" data-ir="login"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</button>
+      </section>
+
+      <!-- 06 Nova senha -->
+      <form id="form-nova" class="a-card" data-vista="nova" novalidate hidden>
+        <h1>Criar nova senha</h1>
+        <p class="a-lead">Escolha uma senha forte e só sua. Você será desconectado de todos os dispositivos.</p>
+        <div id="nova-erro" class="a-alerta erro" role="alert" hidden><svg class="i"><use href="#i-alert"/></svg><div><b>Não foi possível redefinir</b><span id="nova-erro-texto"></span></div></div>
+        <div class="a-campo"><label for="nova-senha">Nova senha</label>
+          <div class="a-entrada"><svg class="i"><use href="#i-lock"/></svg><input id="nova-senha" type="password" autocomplete="new-password" required maxlength="200"><button type="button" class="a-mostrar" data-mostrar="nova-senha" aria-pressed="false"><svg class="i p"><use href="#i-eye"/></svg><span>Mostrar</span></button></div>
+          <div id="forca-barras" class="a-barras" role="img" aria-label="Força da senha: muito fraca"><i></i><i></i><i></i><i></i></div>
+          <div class="a-forca"><span>Força da senha</span><b id="forca-rotulo">—</b></div>
+          <ul class="a-reqs" aria-label="Requisitos da senha">
+            <li data-req="tam"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>Pelo menos 12 caracteres<em>Pendente</em></li>
+            <li data-req="letra"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>Pelo menos uma letra<em>Pendente</em></li>
+            <li data-req="num"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>Pelo menos um número<em>Pendente</em></li>
+          </ul></div>
+        <div class="a-campo"><label for="nova-confirma">Confirmar nova senha</label>
+          <div class="a-entrada" id="nova-confirma-box"><svg class="i"><use href="#i-lock"/></svg><input id="nova-confirma" type="password" autocomplete="new-password" required maxlength="200"><button type="button" class="a-mostrar" data-mostrar="nova-confirma" aria-pressed="false"><svg class="i p"><use href="#i-eye"/></svg><span>Mostrar</span></button></div>
+          <ul class="a-reqs"><li data-req="igual"><span class="c"><svg class="i p"><use href="#i-tick"/></svg></span>As duas senhas são iguais<em>Pendente</em></li></ul></div>
+        <button id="btn-nova" class="a-btn primario" type="submit" disabled>Redefinir senha</button>
+      </form>
+
+      <!-- 07 Senha redefinida -->
+      <section class="a-card a-centro" data-vista="sucesso" hidden>
+        <div class="a-icone verde"><svg class="i"><use href="#i-check"/></svg></div>
+        <h1>Senha redefinida</h1>
+        <p class="a-lead">Pronto. Use a nova senha para entrar. Os outros acessos abertos foram desconectados.</p>
+        <button type="button" class="a-btn primario" data-ir="login">Ir para o login</button>
+      </section>
+
+      <!-- 08 Link expirado -->
+      <section class="a-card a-centro" data-vista="expirado" hidden>
+        <div class="a-icone ambar"><svg class="i"><use href="#i-clock"/></svg></div>
+        <h1>Link expirado</h1>
+        <p class="a-lead">Este link venceu ou já foi usado. Por segurança, cada link vale por 30 minutos e funciona uma única vez.</p>
+        <button type="button" class="a-btn primario" data-ir="recuperar">Pedir um novo link</button>
+        <button type="button" class="a-voltar" data-ir="login"><svg class="i p"><use href="#i-back"/></svg>Voltar para o login</button>
+      </section>
+
+      <div class="a-rodape">© 2026 SBL · Privacidade · Termos de uso · Suporte</div>
+    </main>
+  </div>
 
   <!-- Aplicação -->
   <!-- Troca obrigatória da senha temporária -->

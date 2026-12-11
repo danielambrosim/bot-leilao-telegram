@@ -35,6 +35,10 @@ export interface PainelDeps {
   botUsername?: string;
   /** Remetente dos e-mails (mostra se o domínio próprio já foi configurado) */
   mailFrom?: string;
+  /** Entrega o link de recuperação de senha ao dono (e-mail em produção; console no desenvolvimento) */
+  enviarRecuperacao?: (email: string, link: string) => Promise<void>;
+  /** Endereço público do painel (ex.: https://painel.sblleiloes.com.br). Sem ele, só monta link em desenvolvimento */
+  painelUrl?: string;
 }
 
 type ReqOp = Request & { operador?: Operador };
@@ -89,7 +93,9 @@ export function createPainelRouter(deps: PainelDeps): Router {
     '/login',
     rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }),
     async (req, res) => {
-      const { email, senha } = req.body ?? {};
+      // 'usuario' aceita nome de usuário ou e-mail; 'email' segue valendo (compatibilidade)
+      const email = req.body?.usuario ?? req.body?.email;
+      const senha = req.body?.senha;
       if (typeof email !== 'string' || typeof senha !== 'string' || email.length > 254 || senha.length > 200) {
         res.status(400).json({ erro: 'dados_invalidos' });
         return;
@@ -110,6 +116,41 @@ export function createPainelRouter(deps: PainelDeps): Router {
       res.json({ operador: r1.operador });
     },
   );
+
+  // Recuperação de senha (só o dono). A resposta é sempre a mesma: não revela quem tem conta.
+  const limiteRecuperacao = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+  api.post('/recuperar', limiteRecuperacao, async (req, res) => {
+    const id = req.body?.usuario;
+    if (typeof id !== 'string' || !id.trim() || id.length > 254) {
+      res.status(400).json({ erro: 'dados_invalidos' });
+      return;
+    }
+    const pedido = await deps.auth.solicitarRecuperacao(id, req.ip);
+    // Origem do link: nunca do cabeçalho Host em produção (envenenamento de link)
+    const base = deps.painelUrl ?? (deps.producao ? undefined : `${req.protocol}://${req.get('host')}`);
+    if (pedido && base && deps.enviarRecuperacao) {
+      // Sem await: o tempo de resposta não revela se a conta existe
+      void deps.enviarRecuperacao(pedido.email, `${base.replace(/\/$/, '')}${PAINEL_PATH}/#redefinir/${pedido.token}`).catch((e) =>
+        console.error('[painel] falha ao enviar link de recuperação:', e instanceof Error ? e.message : e),
+      );
+    }
+    res.json({ ok: true });
+  });
+  api.post('/link-valido', limiteRecuperacao, async (req, res) => {
+    const token = req.body?.token;
+    res.json({ valido: typeof token === 'string' && (await deps.auth.linkRecuperacaoValido(token)) });
+  });
+  api.post('/redefinir', limiteRecuperacao, async (req, res) => {
+    const { token, senha } = req.body ?? {};
+    if (typeof token !== 'string' || typeof senha !== 'string' || senha.length > 200) {
+      res.status(400).json({ erro: 'dados_invalidos' });
+      return;
+    }
+    const r1 = await deps.auth.redefinirSenha(token, senha);
+    if (r1.ok) res.json({ ok: true });
+    else if (r1.motivo === 'fraca') res.status(400).json({ erro: 'senha_fraca' });
+    else res.status(410).json({ erro: 'link_invalido' });
+  });
 
   const exigirLogin = async (req: ReqOp, res: Response, next: NextFunction) => {
     const op = await deps.auth.operadorDaSessao(lerCookie(req, COOKIE));
@@ -321,7 +362,7 @@ export function createPainelRouter(deps: PainelDeps): Router {
     }));
 
     api.get('/equipe', exigirLogin, async (req: ReqOp, res) => res.json({ itens: await g.equipe(op(req).leiloeiro_id), eu: op(req).id }));
-    api.post('/equipe', exigirLogin, exigirDono, tratar(async (req: ReqOp, res) => {
+    api.post('/equipe', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false }), exigirLogin, exigirDono, tratar(async (req: ReqOp, res) => {
       res.json(await g.convidar(op(req).leiloeiro_id, op(req).id, req.body ?? {}));
     }));
     api.patch('/equipe/:id', exigirLogin, exigirDono, tratar(async (req: ReqOp, res) => {
