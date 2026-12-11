@@ -16,7 +16,7 @@ de leilão.
 > tentava cadastrar o arrematante em sites de leilão. Na v2 o produto passou a atender o **leiloeiro**
 > (B2B) e a sigla ganhou o sentido atual: **Sistema de Bot para Leiloeiros**.
 
-**Site do produto:** [danielambrosim.github.io/sbl-site](https://danielambrosim.github.io/sbl-site/) · apresentação para leiloeiros.
+**Site do produto:** [sblleiloes.com.br](https://sblleiloes.com.br/) · apresentação para leiloeiros.
 
 **Produção:** bot `@api_leilao_bot` · painel em `/painel` · cliente piloto: Colodete Leilões.
 
