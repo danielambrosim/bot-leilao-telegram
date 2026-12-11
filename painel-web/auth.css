@@ -1,24 +1,23 @@
 /* Telas de autenticação (login, recuperar, nova senha). Contrato visual: docs/mockups/auth-leiloeiro.html */
-.auth { min-height: 100vh; display: grid; grid-template-columns: 5fr 7fr; background: #fff; }
+.auth { min-height: 100vh; display: grid; grid-template-columns: 5fr 7fr; background: var(--fundo); }
 .auth[hidden] { display: none !important; }
-.a-brand { background: var(--navy); color: #fff; padding: 44px 48px; display: flex; flex-direction: column; justify-content: space-between; position: relative; }
-.a-brand::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 3px; background: var(--ouro); }
+.a-brand { background: var(--superficie-2); color: var(--navy); border-right: 1px solid var(--linha); padding: 44px 48px; display: flex; flex-direction: column; justify-content: space-between; position: relative; }
 .a-logo { display: flex; align-items: center; gap: 12px; }
-.a-selo { width: 40px; height: 40px; border-radius: 10px; background: var(--navy-2); border: 1px solid var(--navy-linha); display: grid; place-items: center; color: var(--ouro); }
-.a-logo strong { display: block; font: 700 18px var(--f-titulo); letter-spacing: .2px; }
-.a-logo small { display: block; color: #9AABC2; font-size: 12px; }
-.a-brand h2 { font: 600 28px/1.25 var(--f-titulo); max-width: 360px; }
+.a-selo { width: 40px; height: 40px; border-radius: 8px; background: var(--azul); display: grid; place-items: center; color: #fff; }
+.a-logo strong { display: block; font: 600 18px var(--f-titulo); }
+.a-logo small { display: block; color: var(--suave); font-size: 13px; }
+.a-brand h2 { font: 500 34px/1.2 var(--f-serif); max-width: 380px; }
 .a-brand .a-sub { color: var(--navy-texto); margin: 12px 0 0; max-width: 360px; font-size: 15px; }
 .a-pontos { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .a-pontos li { display: flex; gap: 12px; align-items: flex-start; color: var(--navy-texto); font-size: 13.5px; }
-.a-pontos svg { color: var(--ouro); margin-top: 2px; }
-.a-pontos b { color: #fff; display: block; font-weight: 600; }
+.a-pontos svg { color: var(--azul); margin-top: 2px; }
+.a-pontos b { color: var(--navy); display: block; font-weight: 600; }
 .a-lado { background: var(--fundo); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 72px 32px; }
 .a-seguro { position: absolute; top: 24px; right: 28px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--texto-2); background: #fff; border: 1px solid var(--linha); border-radius: 999px; padding: 6px 12px; }
 .a-seguro svg { color: var(--ok); }
-.a-card { width: min(420px, 100%); background: #fff; border: 1px solid var(--linha); border-radius: 12px; padding: 36px 36px 30px; box-shadow: 0 1px 2px rgba(15,27,45,.06), 0 8px 24px rgba(15,27,45,.06); }
+.a-card { width: min(420px, 100%); background: #fff; border: 1px solid var(--linha); border-radius: 12px; padding: 36px 36px 30px; box-shadow: 0 1px 2px rgba(28,36,48,.06), 0 8px 24px rgba(28,36,48,.06); }
 .a-card[hidden] { display: none; }
-.a-card h1 { font: 700 24px/1.25 var(--f-titulo); }
+.a-card h1 { font: 500 32px/1.2 var(--f-serif); }
 .a-lead { color: var(--texto-2); margin: 8px 0 0; font-size: 14.5px; }
 .a-rodape { position: absolute; bottom: 20px; left: 0; right: 0; text-align: center; color: var(--suave); font-size: 12px; }
 .a-centro { text-align: center; }
